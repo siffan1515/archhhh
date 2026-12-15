@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>RMS TITANIC 1912 | 冒險者大廳與深海打撈</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+    <div id="arcade-stage">
+        <!-- 頂部像素狀態列 -->
+        <header id="pixel-hud">
+            <div class="hud-box">
+                <span class="hud-lbl" id="hud-left-lbl">探險者</span>
+                <span class="hud-num" id="hud-left-val">Jack Dawson</span>
+            </div>
+
+            <div class="hud-center">
+                <span class="hud-tag" id="hud-stage-tag">WHITE STAR · 冒險者大廳</span>
+                <div class="hud-timer" id="hud-timer">GUILD</div>
+            </div>
+
+            <div class="hud-box right">
+                <span class="hud-lbl" id="hud-right-lbl">持有船票</span>
+                <span class="hud-num" id="hud-right-val">尚未取得</span>
+            </div>
+        </header>
+
+        <!-- 主像素畫布與覆蓋介面 -->
+        <main id="screen-wrap">
+            <canvas id="gameCanvas" width="420" height="580"></canvas>
+            <div class="scanlines"></div>
+
+            <!-- 快捷按鈕列 -->
+            <div class="top-quick-bar">
+                <button id="btn-view-ticket" class="mini-pixel-btn hidden">🎫 船票</button>
+                <button id="btn-toggle-lb" class="mini-pixel-btn">🏆 排行</button>
+                <button id="btn-mute" class="mini-pixel-btn" title="音效開關">🔊</button>
+            </div>
+
+            <!-- 畫布內互動提示條 -->
+            <div id="interact-prompt" class="interact-prompt hidden">
+                <span id="interact-text">靠近設施按 E 或點擊互動</span>
+                <button id="btn-interact-now" class="mini-act-btn">互動</button>
+            </div>
+
+            <!-- 動態回饋氣泡 -->
+            <div id="float-feedback" class="float-feedback hidden"></div>
+
+            <!-- 大廳更名小彈窗 -->
+            <div id="overlay-name-modal" class="pixel-overlay hidden">
+                <div class="pixel-panel small-modal">
+                    <div class="px-badge">ADVENTURER REGISTRY · 名冊登記</div>
+                    <h2 style="color:#fbbf24; margin-bottom:8px;">修改冒險者稱號</h2>
+                    <p class="curation-sub">登記後，大廳角色頭頂與排行榜將同步更新為你的名字：</p>
+                    <div class="px-input-box">
+                        <input type="text" id="lobby-name-input" maxlength="16" placeholder="輸入你的大名..." />
+                    </div>
+                    <div class="modal-btn-row">
+                        <button id="btn-save-lobby-name" class="px-btn gold">✔ 確認登記</button>
+                        <button id="btn-cancel-lobby-name" class="px-btn">取消</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 通用操作教學導覽覆蓋層（大廳 / 第一幕 / 第二幕） -->
+            <div id="overlay-tutorial" class="pixel-overlay">
+                <div class="pixel-panel tutorial-panel">
+                    <div class="px-badge" id="tut-badge">LOBBY GUIDE · 大廳操作教學</div>
+                    <h2 id="tut-title">歡迎來到白星冒險者大廳！</h2>
+                    <div id="tut-body" class="tut-cards"></div>
+                    <button id="btn-tut-go" class="px-btn gold full">▶ 開始在大廳自由探索！</button>
+                </div>
+            </div>
+
+            <!-- 打撈結束後的「清點室：決定保留或放回海底」覆蓋層 -->
+            <div id="overlay-curation" class="pixel-overlay hidden">
+                <div class="pixel-panel curation-panel">
+                    <div class="px-badge">DEEP SEA LAB · 考古清點室</div>
+                    <h2>打撈時間到！請決定物品去留</h2>
+                    <p class="curation-sub">
+                        點擊下方物品切換 <strong>「📦 保留帶走」</strong> 或 <strong>「🌊 放回海底」</strong>。<br />
+                        有些東西帶上岸會扣分，放回深海反而會加分或觸發彩蛋！
+                    </p>
+                    <div id="curation-list" class="curation-grid"></div>
+                    <button id="btn-confirm-curation" class="px-btn gold full">✔ 確認處置並領取登船船票</button>
+                </div>
+            </div>
+
+            <!-- Firebase 排行榜覆蓋層 -->
+            <div id="overlay-lb" class="pixel-overlay hidden">
+                <div class="pixel-panel">
+                    <div class="lb-head">
+                        <h2>🏆 冒險者公會榮譽榜</h2>
+                        <span id="fb-status" class="fb-pill">連線中</span>
+                    </div>
+                    <ul id="lb-list" class="px-lb-list"></ul>
+                    <button id="btn-close-lb" class="px-btn full">返回</button>
+                </div>
+            </div>
+
+            <!-- 雙評分、扣分明細與登船票覆蓋層 -->
+            <div id="overlay-result" class="pixel-overlay hidden">
+                <div class="pixel-panel result-panel">
+                    <h2 id="res-title">遠征考評與頭等艙船票</h2>
+
+                    <div class="dual-score-row">
+                        <div class="score-box">
+                            <span class="sb-lbl">第一幕 · 駕駛評分</span>
+                            <strong id="res-driver">0</strong>
+                            <em id="res-driver-rank">見習舵手</em>
+                        </div>
+                        <div class="score-box">
+                            <span class="sb-lbl">第二幕 · 打撈評分</span>
+                            <strong id="res-salvage">0</strong>
+                            <em id="res-salvage-rank">深海探勘員</em>
+                        </div>
+                    </div>
+
+                    <div class="audit-box">
+                        <div class="audit-title">📋 打撈保存決策明細（加扣分與彩蛋解析）</div>
+                        <ul id="salvage-audit-list" class="audit-list"></ul>
+                    </div>
+
+                    <div class="cert-box">
+                        <img id="cert-img" alt="1912 鐵達尼號頭等艙登船船票" />
+                    </div>
+
+                    <div class="result-btns">
+                        <button id="btn-go-dock" class="px-btn gold full">🚢 前往碼頭大廳憑票登船</button>
+                        <div class="modal-btn-row">
+                            <button id="btn-download" class="px-btn">💾 下載船票</button>
+                            <button id="btn-replay" class="px-btn">🔄 回公會大廳</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 底部控制區 -->
+        <footer id="pixel-footer">
+            <!-- 大廳控制列 -->
+            <div id="ctrl-lobby" class="ctrl-row">
+                <span class="ctrl-hint" id="lobby-footer-hint">🕹️ WASD/方向鍵 或 點擊地板走動 · 靠近櫃檯按 E 互動</span>
+            </div>
+            <!-- 第一幕控制列 -->
+            <div id="ctrl-act1" class="ctrl-row hidden">
+                <button id="btn-left" class="ctrl-btn">◀ 左轉舵</button>
+                <span class="knots-lbl" id="knots-lbl">22.5 節</span>
+                <button id="btn-right" class="ctrl-btn">右轉舵 ▶</button>
+            </div>
+            <!-- 第二幕控制列 -->
+            <div id="ctrl-act2" class="ctrl-row hidden">
+                <span class="ctrl-hint">🔦 移動探照燈照亮殘骸，點擊發光目標搶在海流掩埋前打撈！</span>
+            </div>
+        </footer>
+    </div>
+
+    <!-- 隱藏高解析船票繪圖畫布 -->
+    <canvas id="certCanvas" width="1100" height="540" style="display:none;"></canvas>
+
+    <!-- Firebase SDK (compat 版) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="config.js"></script>
+    <script src="script.js"></script>
+</body>
+
+</html>
