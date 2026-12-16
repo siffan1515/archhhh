@@ -1,7 +1,7 @@
 /**
  * RMS TITANIC 1912 | 冒險者大廳、冰海夜航、深海考古打撈與南安普敦登船港
- * 1. 遊戲前「冒險者公會大廳」(LOBBY_GUILD)：可自由走動、名冊改名、看雲端榜單、至櫃檯出發
- * 2. 遊戲後「南安普敦碼頭大廳」(LOBBY_DOCK)：憑遊戲結束取得的頭等艙船票前往棧橋檢票登船啟航！
+ * 1. 遊戲前「冒險者公會大廳」(LOBBY_GUILD)：自帶「冒險者通行證」，可自由走動、改名、看榜單、出發遠征
+ * 2. 遊戲後「南安普敦碼頭大廳」(LOBBY_DOCK)：依總分頒發「冒險者票 / 三等艙 / 二等艙 / 頭等艙」四級專屬可下載船票
  * 3. 排行榜透過 /api/leaderboard 後端代理與 Cloud Firestore 溝通，前端零金鑰暴露
  */
 
@@ -119,7 +119,6 @@ async function loadLeaderboard() {
         return;
     }
 
-    // 顯示所有玩家各自的最高成績（不限前 10 名）
     listEl.innerHTML = items
         .map(
             (r, idx) => `
@@ -147,9 +146,10 @@ const state = {
     // 階段：TUT_LOBBY | LOBBY_GUILD | TUT1 | ACT1 | SINKING | TUT2 | ACT2 | CURATION | RESULT | LOBBY_DOCK
     phase: 'TUT_LOBBY',
     playerName: localStorage.getItem('titanic_player_name') || 'Jack Dawson',
-    hasTicket: false,
+    hasPlayed: false,
+    hasTicket: true,
+    ticketTier: null,
     ticketDataUrl: null,
-    ticketRankText: '',
     boardedShip: false,
     shipDepartOffset: 0,
 
@@ -200,6 +200,94 @@ const state = {
     grapple: null
 };
 
+// 船票等級判定規則（未遊玩或低分發放冒險者票，達標依序升級三等/二等/頭等艙）
+function getTicketTier(totalScore, hasPlayed = true) {
+    if (!hasPlayed || totalScore < 1200) {
+        return {
+            id: 'ADVENTURER',
+            shortLabel: '🧭 冒險者票',
+            title: '白星公會 · 冒險者通行證',
+            bannerTitle: '★ WHITE STAR GUILD · ADVENTURER PASS',
+            deckCode: 'EXPLORER · DECK',
+            stubClass: 'ADVENTURER',
+            serialNo: 'NO. ADV-1912',
+            bgOuter: '#1c1917',
+            bgCard: '#f5efe2',
+            borderMain: '#78350f',
+            borderSub: '#d97706',
+            headerBg: '#78350f',
+            headerText: '#fef3c7',
+            accentText: '#92400e',
+            fieldBg: '#ebe1cc',
+            isBoardingEligible: false,
+            desc: hasPlayed
+                ? '總分未達 1,200 分登船門檻，獲頒基礎冒險者紀念票（滿 1,200 分可解鎖三等艙登船資格）！'
+                : '尚未出海遠征的見習冒險者專屬通行證，完成一局遠征即可依積分升級正式船票！'
+        };
+    }
+    if (totalScore < 2200) {
+        return {
+            id: 'THIRD',
+            shortLabel: '🥉 三等艙票',
+            title: 'R.M.S. TITANIC · 三等艙船票',
+            bannerTitle: '★ WHITE STAR LINE · 3RD CLASS PASSAGE',
+            deckCode: 'G-DECK · 3RD',
+            stubClass: '3RD CLASS',
+            serialNo: 'NO. 3RD-1912',
+            bgOuter: '#1f1610',
+            bgCard: '#ebd9be',
+            borderMain: '#9a3412',
+            borderSub: '#b45309',
+            headerBg: '#9a3412',
+            headerText: '#ffedd5',
+            accentText: '#9a3412',
+            fieldBg: '#dfcaa8',
+            isBoardingEligible: true,
+            desc: '總分達 1,200 分！已取得下層甲板三等艙登船資格，可前往碼頭棧橋登船！'
+        };
+    }
+    if (totalScore < 3200) {
+        return {
+            id: 'SECOND',
+            shortLabel: '🥈 二等艙票',
+            title: 'R.M.S. TITANIC · 二等艙貴賓票',
+            bannerTitle: '★ WHITE STAR LINE · 2ND CLASS PASSAGE',
+            deckCode: 'D-DECK · 2ND',
+            stubClass: '2ND CLASS',
+            serialNo: 'NO. 2ND-1912',
+            bgOuter: '#08172e',
+            bgCard: '#e2e8f0',
+            borderMain: '#1d4ed8',
+            borderSub: '#64748b',
+            headerBg: '#1e3a8a',
+            headerText: '#e0f2fe',
+            accentText: '#1e40af',
+            fieldBg: '#cbd5e1',
+            isBoardingEligible: true,
+            desc: '總分達 2,200 分！榮獲遠洋二等艙貴賓船票，享有專屬甲板與餐廳禮遇！'
+        };
+    }
+    return {
+        id: 'FIRST',
+        shortLabel: '👑 頭等艙票',
+        title: 'R.M.S. TITANIC · 頭等艙皇家船票',
+        bannerTitle: '♛ WHITE STAR LINE · 1ST CLASS ROYAL PASS',
+        deckCode: 'A-DECK · 1ST',
+        stubClass: '1ST CLASS',
+        serialNo: 'NO. 1ST-1912',
+        bgOuter: '#050811',
+        bgCard: '#f7ecd5',
+        borderMain: '#8b261d',
+        borderSub: '#ca8a04',
+        headerBg: '#8b261d',
+        headerText: '#fde047',
+        accentText: '#8b261d',
+        fieldBg: '#eedcb8',
+        isBoardingEligible: true,
+        desc: '總分突破 3,200 分傳奇門檻！獲頒白星航運最高規格 A 甲板頭等艙皇家船票！'
+    };
+}
+
 // 公會大廳互動設施
 const GUILD_STATIONS = [
     {
@@ -232,11 +320,11 @@ const GUILD_STATIONS = [
 const DOCK_STATIONS = [
     {
         id: 'BOARDING_GATE',
-        name: '🚢 頭等艙棧橋檢票口（憑票登船）',
+        name: '🚢 棧橋檢票口（憑船票登船）',
         x: 210,
         y: 225,
         radius: 65,
-        prompt: '已抵達【棧橋檢票口】：出示你剛拿到的 1912 頭等艙船票登船！'
+        prompt: '已抵達【棧橋檢票口】：出示你的船票檢票登船！'
     },
     {
         id: 'TICKET_INSPECT',
@@ -258,8 +346,8 @@ const DOCK_STATIONS = [
 
 function initLobbyNpcs() {
     state.lobbyNpcs = [
-        { name: 'Rose DeWitt', x: 135, y: 245, homeX: 135, homeY: 245, color: '#e11d48', hair: '#9a3412', vx: 0, vy: 0, timer: 1.5, chat: '聽說海洋之心藏在深海裡...' },
-        { name: '史密斯船長', x: 285, y: 235, homeX: 285, homeY: 235, color: '#1e3a8a', hair: '#f8fafc', vx: 0, vy: 0, timer: 2.2, chat: '鍋爐全開時能直接撞碎浮冰！' },
+        { name: 'Rose DeWitt', x: 135, y: 245, homeX: 135, homeY: 245, color: '#e11d48', hair: '#9a3412', vx: 0, vy: 0, timer: 1.5, chat: '總分達 3,200 分才能拿到頭等艙皇家票喔！' },
+        { name: '史密斯船長', x: 285, y: 235, homeX: 285, homeY: 235, color: '#1e3a8a', hair: '#f8fafc', vx: 0, vy: 0, timer: 2.2, chat: '冰海航道很險惡，撞冰一次會重扣 280 分！' },
         { name: '考古學家巴拉德', x: 145, y: 455, homeX: 145, homeY: 455, color: '#047857', hair: '#78350f', vx: 0, vy: 0, timer: 1.8, chat: '記得別把遇難者皮鞋帶離原址！' }
     ];
 }
@@ -460,7 +548,7 @@ function showFeedback(text, color = '#38bdf8') {
     ui.feedback.style.borderColor = color;
     ui.feedback.classList.remove('hidden');
     if (fbTimeout) clearTimeout(fbTimeout);
-    fbTimeout = setTimeout(() => ui.feedback.classList.add('hidden'), 2200);
+    fbTimeout = setTimeout(() => ui.feedback.classList.add('hidden'), 2400);
 }
 
 function initStars() {
@@ -471,6 +559,31 @@ function initStars() {
             y: Math.floor(Math.random() * 165),
             size: Math.random() > 0.7 ? 3 : 2
         });
+    }
+}
+
+// 簽發「未遊玩冒險者通行證」，讓玩家還沒玩過也能預覽並下載專屬冒險者票
+function issueStarterAdventurerTicket() {
+    const tier = getTicketTier(0, false);
+    state.ticketTier = tier;
+    state.hasTicket = true;
+    ui.btnViewTicket.classList.remove('hidden');
+
+    const dRank = '尚未啟航 · 見習冒險者';
+    const sRank = '尚未下潛 · 陸地探險家';
+    const dataUrl = generateTitanicBoardingTicket(dRank, sRank, tier);
+    state.ticketDataUrl = dataUrl;
+
+    document.getElementById('res-title').textContent = `${state.playerName} 的${tier.title}`;
+    document.getElementById('res-driver').textContent = '0';
+    document.getElementById('res-driver-rank').textContent = dRank;
+    document.getElementById('res-salvage').textContent = '0';
+    document.getElementById('res-salvage-rank').textContent = sRank;
+    document.getElementById('cert-img').src = dataUrl;
+
+    const auditListEl = document.getElementById('salvage-audit-list');
+    if (auditListEl) {
+        auditListEl.innerHTML = `<li class="audit-item"><div><strong>🧭 見習冒險者報到禮</strong><span class="audit-reason">${tier.desc}</span></div><span class="audit-pts">0 分</span></li>`;
     }
 }
 
@@ -489,17 +602,17 @@ function openTutorial(mode) {
         title.textContent = '白星冒險者大廳・探索指南';
         body.innerHTML = `
       <div class="tut-card">
-        <div class="tut-icon">🕹️</div>
+        <div class="tut-icon">🎫</div>
         <div>
-          <strong>1. 自由操控小人在大廳走動</strong>
-          <span>電腦使用 <b>W A S D</b> 或 <b>方向鍵</b> 移動；手機或滑鼠<b>直接點擊大廳地板</b>，小人就會自動走過去！</span>
+          <strong>1. 領取【冒險者通行證】並挑戰升級船票</strong>
+          <span>報到即贈<b>冒險者票</b>！完成遠征後依總分升級：<b>1,200分</b>三等艙、<b>2,200分</b>二等艙、<b>3,200分</b>頭等艙！</span>
         </div>
       </div>
       <div class="tut-card">
-        <div class="tut-icon">📝</div>
+        <div class="tut-icon">🕹️</div>
         <div>
-          <strong>2. 登記名字與查看英雄榜</strong>
-          <span>走到左側<b>「名冊桌」</b>輸入你的名字；走到右側<b>「榮譽榜」</b>可查看所有玩家的雲端成績排名。</span>
+          <strong>2. 自由操控小人在大廳走動與改名</strong>
+          <span>電腦用 <b>W A S D / 方向鍵</b>，手機<b>直接點擊地板</b>移動；左側名冊桌可改名、右側英雄榜看全球最高分。</span>
         </div>
       </div>
       <div class="tut-card">
@@ -513,21 +626,21 @@ function openTutorial(mode) {
         goBtn.textContent = '▶ 進入冒險者大廳！';
     } else if (mode === 1) {
         state.phase = 'TUT1';
-        badge.textContent = 'STAGE 1 BRIEFING · 操舵教學 (1/2)';
+        badge.textContent = 'STAGE 1 BRIEFING · 高難度操舵 (1/2)';
         title.textContent = '第一幕：冰海夜航閃避教學';
         body.innerHTML = `
       <div class="tut-card">
-        <div class="tut-icon">🚢</div>
+        <div class="tut-icon">⚠️</div>
         <div>
-          <strong>1. 切換三條航道閃避浮冰</strong>
-          <span>電腦按 <b>A / D</b>（或左右方向鍵）；手機點擊<b>畫面左／右側</b>或下方按鈕。撞上浮冰會扣 <b>150 分</b>！</span>
+          <strong>1. 極限冰海航道（撞冰重扣 280 分！）</strong>
+          <span>電腦按 <b>A / D</b>（或左右方向鍵）；手機點擊<b>畫面左／右側</b>切換航道。冰山極為密集，擦撞會重扣 <b>280 分</b>！</span>
         </div>
       </div>
       <div class="tut-card">
         <div class="tut-icon">🔥</div>
         <div>
-          <strong>2. 收集鍋爐火球發動無敵衝刺</strong>
-          <span>吃滿 <b>3 顆火球</b>可啟動 4.2 秒無敵衝刺，直接撞碎擋路冰山反賺高分！懷錶則額外加 180 分。</span>
+          <strong>2. 搶吃鍋爐火球發動無敵衝刺</strong>
+          <span>躲過單座浮冰僅加 25 分，必須積極收集 <b>3 顆火球</b>啟動 4.2 秒無敵衝刺撞碎冰山，才能賺取高分！</span>
         </div>
       </div>
     `;
@@ -592,7 +705,7 @@ function enterGuildLobby() {
     ui.ctrlAct1.classList.add('hidden');
     ui.ctrlAct2.classList.add('hidden');
     document.getElementById('lobby-footer-hint').textContent =
-        '🕹️ WASD/方向鍵 或 點擊地板走動 · 走到櫃檯/名冊桌/排行榜互動';
+        '🕹️ WASD/方向鍵 或 點擊地板走動 · 點右上角「🎫 船票」可隨時查看下載';
 
     updateLobbyHUD();
 }
@@ -613,17 +726,17 @@ function enterDockLobby() {
     ui.ctrlAct1.classList.add('hidden');
     ui.ctrlAct2.classList.add('hidden');
     document.getElementById('lobby-footer-hint').textContent =
-        '🚢 歡迎來到南安普敦碼頭！走到上方【棧橋檢票口】憑票登船！';
+        '🚢 歡迎來到南安普敦碼頭！走到上方【棧橋檢票口】驗票！';
 
     updateLobbyHUD();
-    showFeedback('🎫 已抵達南安普敦碼頭大廳！請前往上方棧橋檢票口登船', '#fbbf24');
+    showFeedback(`🎫 已抵達南安普敦碼頭！目前持有【${state.ticketTier.shortLabel}】`, '#fbbf24');
 }
 
 function updateLobbyHUD() {
     ui.leftLbl.textContent = '冒險者';
     ui.leftVal.textContent = state.playerName;
     ui.rightLbl.textContent = '持有船票';
-    ui.rightVal.textContent = state.hasTicket ? '🎫 頭等艙票' : '尚未取得';
+    ui.rightVal.textContent = state.ticketTier ? state.ticketTier.shortLabel : '🧭 冒險者票';
 
     if (state.phase === 'LOBBY_GUILD') {
         ui.stageTag.textContent = 'WHITE STAR · 冒險者公會';
@@ -752,8 +865,8 @@ function triggerStationAction(stationId) {
         loadLeaderboard();
         ui.overlayLb.classList.remove('hidden');
     } else if (stationId === 'BOARDING_GATE') {
-        if (!state.hasTicket) {
-            showFeedback('⚠️ 檢票員：「請先去冒險者公會完成遠征取得船票再來登船！」', '#ef4444');
+        if (!state.ticketTier || !state.ticketTier.isBoardingEligible) {
+            showFeedback('⚠️ 檢票員：「你目前持有的是【冒險者通行證】，總分需滿 1,200 分取得三等艙以上船票才能登船喔！」', '#ef4444');
             return;
         }
         if (state.boardedShip) {
@@ -765,7 +878,7 @@ function triggerStationAction(stationId) {
         sfxBoost();
         updateLobbyHUD();
         showFeedback(
-            `🎉 檢票通過！歡迎頭等艙貴賓【${state.playerName}】登船！R.M.S. TITANIC 正式啟航！`,
+            `🎉 檢票通過！歡迎持有【${state.ticketTier.shortLabel}】的貴賓【${state.playerName}】登船啟航！`,
             '#fde047'
         );
     } else if (stationId === 'TICKET_INSPECT') {
@@ -785,9 +898,12 @@ document.getElementById('btn-save-lobby-name').addEventListener('click', () => {
     state.playerName = val || 'Jack Dawson';
     localStorage.setItem('titanic_player_name', state.playerName);
     ui.overlayNameModal.classList.add('hidden');
+    if (!state.hasPlayed) {
+        issueStarterAdventurerTicket();
+    }
     updateLobbyHUD();
     sfxPickup();
-    showFeedback(`📝 名冊登記完成！歡迎冒險者【${state.playerName}】`, '#10b981');
+    showFeedback(`📝 名冊登記完成！已更新【${state.playerName}】的專屬通行證`, '#10b981');
 });
 
 document.getElementById('btn-cancel-lobby-name').addEventListener('click', () => {
@@ -999,7 +1115,7 @@ function drawDockLobby() {
     ctx.fillStyle = '#fde047';
     ctx.font = 'bold 12px DotGothic16, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('🚢 頭等艙棧橋檢票口', 210, 221);
+    ctx.fillText('🚢 遠洋棧橋檢票口', 210, 221);
     drawMiniExplorer(252, 228, '白星檢票員', '#1e3a8a', '#f8fafc', 0, false);
 
     ctx.fillStyle = '#451a03';
@@ -1014,7 +1130,7 @@ function drawDockLobby() {
     ctx.strokeStyle = '#38bdf8';
     ctx.strokeRect(302, 345, 76, 44);
     ctx.fillStyle = '#38bdf8';
-    ctx.fillText('🎫 檢視我的船票', 340, 405);
+    ctx.fillText('🎫 檢視下載船票', 340, 405);
 
     if (!state.boardedShip) {
         drawMiniExplorer(
@@ -1033,8 +1149,8 @@ function drawDockLobby() {
         ctx.fillRect(35, 275, 350, 82);
         ctx.strokeRect(35, 275, 350, 82);
         ctx.fillStyle = '#fde047';
-        ctx.font = 'bold 17px DotGothic16, monospace';
-        ctx.fillText(`🚢 貴賓 ${state.playerName} 已憑票登船！`, 210, 308);
+        ctx.font = 'bold 16px DotGothic16, monospace';
+        ctx.fillText(`🚢 ${state.ticketTier.stubClass} 貴賓 ${state.playerName} 已登船！`, 210, 308);
         ctx.fillStyle = '#38bdf8';
         ctx.font = '12.5px DotGothic16, monospace';
         ctx.fillText('R.M.S. TITANIC 正駛向紐約港 · 祝您航程愉快', 210, 336);
@@ -1048,13 +1164,13 @@ function drawDockLobby() {
 }
 
 // ==========================================
-// 6. 第一幕：60秒高難度冰海夜航
+// 6. 第一幕：60秒高難度冰海夜航（提高難度與控分平衡）
 // ==========================================
 function beginAct1Gameplay() {
     state.phase = 'ACT1';
     state.act1Time = 60;
     state.driverScore = 0;
-    state.maxKnots = 22.5;
+    state.maxKnots = 23.0;
     state.lane = 1;
     state.shipX = LANES[1];
     state.shipY = 485;
@@ -1075,7 +1191,7 @@ function beginAct1Gameplay() {
     ui.ctrlAct1.classList.remove('hidden');
     ui.ctrlAct2.classList.add('hidden');
 
-    ui.stageTag.textContent = 'STAGE 1 · 1912 冰海夜航';
+    ui.stageTag.textContent = 'STAGE 1 · 1912 極限冰海';
     ui.leftLbl.textContent = '駕駛積分';
     ui.rightLbl.textContent = '鍋爐火球';
     updateHUD();
@@ -1092,20 +1208,21 @@ function updateAct1(dt) {
     if (state.hitCooldown > 0) state.hitCooldown -= dt;
 
     const elapsed = 60 - state.act1Time;
-    const baseSpeed = 310 + elapsed * 2.4;
+    // 提高基礎航速與隨時間的加速度
+    const baseSpeed = 365 + elapsed * 3.8;
 
     if (state.boostTimer > 0) {
         state.boostTimer -= dt;
-        state.maxKnots = Math.max(state.maxKnots, 28.5);
-        ui.knotsLbl.textContent = '🔥 28.5 節極速！';
+        state.maxKnots = Math.max(state.maxKnots, 30.2);
+        ui.knotsLbl.textContent = '🔥 30.2 節極速！';
     } else {
-        const k = (22.5 + elapsed * 0.08).toFixed(1);
+        const k = (23.0 + elapsed * 0.11).toFixed(1);
         state.maxKnots = Math.max(state.maxKnots, parseFloat(k));
         ui.knotsLbl.textContent = `${k} 節`;
     }
 
-    state.shipX += (LANES[state.lane] - state.shipX) * 0.25;
-    const speed = state.boostTimer > 0 ? 430 : baseSpeed;
+    state.shipX += (LANES[state.lane] - state.shipX) * 0.28;
+    const speed = state.boostTimer > 0 ? 500 : baseSpeed;
 
     if (state.act1Time <= 3.0 && !state.megaWall) {
         state.boostTimer = 0;
@@ -1116,25 +1233,27 @@ function updateAct1(dt) {
         spawnClock -= dt;
         if (spawnClock <= 0) {
             const safeLane = Math.floor(Math.random() * 3);
-            const isDoubleIceWave = elapsed > 12 && Math.random() < Math.min(0.62, 0.25 + elapsed * 0.008);
+            // 開場 4 秒即開始出現雙航道冰山封鎖，後期雙冰山機率高達 82%
+            const isDoubleIceWave = elapsed > 4 && Math.random() < Math.min(0.82, 0.42 + elapsed * 0.008);
 
             if (isDoubleIceWave) {
                 [0, 1, 2].forEach(l => {
                     if (l !== safeLane) {
                         state.obstacles.push({ x: LANES[l], y: 165, kind: 'ICE', broken: false, vx: 0, vy: 0 });
-                    } else if (Math.random() < 0.38) {
-                        const bonus = Math.random() < 0.42 ? 'FIRE' : 'WATCH';
+                    } else if (Math.random() < 0.26) {
+                        const bonus = Math.random() < 0.48 ? 'FIRE' : 'WATCH';
                         state.obstacles.push({ x: LANES[l], y: 165, kind: bonus, broken: false, vx: 0, vy: 0 });
                     }
                 });
             } else {
                 const lane = Math.floor(Math.random() * 3);
                 const r = Math.random();
-                const kind = r < 0.18 ? 'FIRE' : r < 0.36 ? 'WATCH' : 'ICE';
+                const kind = r < 0.14 ? 'FIRE' : r < 0.26 ? 'WATCH' : 'ICE';
                 state.obstacles.push({ x: LANES[lane], y: 165, kind, broken: false, vx: 0, vy: 0 });
             }
 
-            spawnClock = Math.max(0.44, 0.68 - elapsed * 0.0035);
+            // 縮短障礙物生成冷卻時間（最快每 0.33 秒一波）
+            spawnClock = Math.max(0.33, 0.56 - elapsed * 0.0042);
         }
     }
 
@@ -1150,23 +1269,23 @@ function updateAct1(dt) {
 
         o.y += speed * dt;
 
-        if (Math.abs(o.y - state.shipY) < 42 && Math.abs(o.x - state.shipX) < 34) {
+        if (Math.abs(o.y - state.shipY) < 42 && Math.abs(o.x - state.shipX) < 35) {
             if (o.kind === 'WATCH') {
-                state.driverScore += 180;
+                state.driverScore += 110;
                 sfxPickup();
                 spawnBurst(o.x, o.y, '#fde047', 10);
                 state.obstacles.splice(i, 1);
             } else if (o.kind === 'FIRE') {
-                state.driverScore += 120;
+                state.driverScore += 80;
                 state.fireballs++;
                 sfxPickup();
                 spawnBurst(o.x, o.y, '#fb923c', 12);
                 if (state.fireballs >= 3) {
                     state.fireballs = 0;
-                    state.boostTimer = 4.2;
-                    state.driverScore += 350;
+                    state.boostTimer = 4.0;
+                    state.driverScore += 200;
                     sfxBoost();
-                    showFeedback('🔥 鍋爐全開！4.2 秒無敵衝刺撞碎冰山！', '#f59e0b');
+                    showFeedback('🔥 鍋爐全開！4.0 秒無敵衝刺撞碎冰山！', '#f59e0b');
                 }
                 state.obstacles.splice(i, 1);
             } else if (o.kind === 'ICE') {
@@ -1174,28 +1293,29 @@ function updateAct1(dt) {
                     o.broken = true;
                     o.vx = (Math.random() - 0.5) * 15;
                     o.vy = -9;
-                    state.driverScore += 250;
+                    state.driverScore += 160;
                     state.shake = 7;
                     playTone(220, 'square', 0.08, 0.08);
                     spawnBurst(o.x, o.y, '#e0f2fe', 14);
                 } else {
-                    state.driverScore = Math.max(0, state.driverScore - 150);
-                    state.hitCooldown = 0.65;
-                    state.shake = 15;
+                    // 撞冰重扣 280 分，避免隨便玩也能輕鬆高分
+                    state.driverScore = Math.max(0, state.driverScore - 280);
+                    state.hitCooldown = 0.45;
+                    state.shake = 18;
                     sfxCrash();
                     spawnBurst(o.x, o.y, '#bae6fd', 14);
-                    showFeedback('💥 擦撞浮冰！船體受損 (-150 分)', '#ef4444');
+                    showFeedback('💥 猛烈撞擊浮冰！船體重創 (-280 分)', '#ef4444');
                     state.obstacles.splice(i, 1);
                 }
             }
         } else if (o.y > 620) {
-            if (o.kind === 'ICE') state.driverScore += 50;
+            if (o.kind === 'ICE') state.driverScore += 25;
             state.obstacles.splice(i, 1);
         }
     }
 
     if (state.megaWall) {
-        state.megaWall.y += 145 * dt;
+        state.megaWall.y += 160 * dt;
         if (state.megaWall.y >= state.shipY - 58 && !state.megaWall.hit) {
             state.megaWall.hit = true;
             state.shake = 24;
@@ -1452,9 +1572,9 @@ function confirmCurationAndFinish() {
 }
 
 function getDriverRank(s) {
-    if (s >= 2200) return 'S 級 · 白星傳奇船長';
-    if (s >= 1400) return 'A 級 · 大西洋王牌舵手';
-    if (s >= 800) return 'B 級 · 遠洋首席領航員';
+    if (s >= 1800) return 'S 級 · 白星傳奇船長';
+    if (s >= 1100) return 'A 級 · 大西洋王牌舵手';
+    if (s >= 550) return 'B 級 · 遠洋首席領航員';
     return 'C 級 · 冰海見習舵手';
 }
 
@@ -1466,23 +1586,28 @@ function getSalvageRank(s) {
     return 'C 級 · 淺海見習打撈手';
 }
 
-function renderAuditReport() {
+function renderAuditReport(tier) {
     const auditListEl = document.getElementById('salvage-audit-list');
+    const tierBannerHtml = `<li class="audit-item ${tier.isBoardingEligible ? 'bonus' : 'penalty'}"><div><strong>${tier.shortLabel} · 船票等級判定（總分 ${state.driverScore + state.salvageScore} 分）</strong><span class="audit-reason">${tier.desc}</span></div><span class="audit-pts">${tier.stubClass}</span></li>`;
+
     if (state.auditLogs.length === 0) {
         auditListEl.innerHTML =
+            tierBannerHtml +
             '<li class="audit-item"><div><strong>未打撈任何海底物品</strong><span class="audit-reason">本次航程無任何保存或放回紀錄（0 分）</span></div><span class="audit-pts">0 分</span></li>';
         return;
     }
 
     const sortedLogs = [...state.auditLogs].sort((a, b) => a.delta - b.delta);
 
-    auditListEl.innerHTML = sortedLogs
-        .map(log => {
-            const isPenalty = log.delta < 0;
-            const ptsText = log.delta > 0 ? `+${log.delta} 分` : `${log.delta} 分`;
-            const tag = log.isEgg ? '✨ 彩蛋' : isPenalty ? '⚠️ 扣分' : '✅ 加分';
-            const cls = log.isEgg ? 'egg' : isPenalty ? 'penalty' : 'bonus';
-            return `
+    auditListEl.innerHTML =
+        tierBannerHtml +
+        sortedLogs
+            .map(log => {
+                const isPenalty = log.delta < 0;
+                const ptsText = log.delta > 0 ? `+${log.delta} 分` : `${log.delta} 分`;
+                const tag = log.isEgg ? '✨ 彩蛋' : isPenalty ? '⚠️ 扣分' : '✅ 加分';
+                const cls = log.isEgg ? 'egg' : isPenalty ? 'penalty' : 'bonus';
+                return `
         <li class="audit-item ${cls}">
           <div>
             <strong>${tag} · ${log.name}（${log.action}）</strong>
@@ -1491,27 +1616,32 @@ function renderAuditReport() {
           <span class="audit-pts">${ptsText}</span>
         </li>
       `;
-        })
-        .join('');
+            })
+            .join('');
 }
 
 function finishGame() {
     state.phase = 'RESULT';
+    state.hasPlayed = true;
     state.hasTicket = true;
     ui.btnViewTicket.classList.remove('hidden');
+
+    const totalScore = state.driverScore + state.salvageScore;
+    const tier = getTicketTier(totalScore, true);
+    state.ticketTier = tier;
 
     const dRank = getDriverRank(state.driverScore);
     const sRank = getSalvageRank(state.salvageScore);
 
-    document.getElementById('res-title').textContent = `${state.playerName} 的頭等艙登船票`;
+    document.getElementById('res-title').textContent = `${state.playerName} 的${tier.title}`;
     document.getElementById('res-driver').textContent = state.driverScore;
     document.getElementById('res-driver-rank').textContent = dRank;
     document.getElementById('res-salvage').textContent = state.salvageScore;
     document.getElementById('res-salvage-rank').textContent = sRank;
 
-    renderAuditReport();
+    renderAuditReport(tier);
 
-    const dataUrl = generateTitanicBoardingTicket(dRank, sRank);
+    const dataUrl = generateTitanicBoardingTicket(dRank, sRank, tier);
     state.ticketDataUrl = dataUrl;
     document.getElementById('cert-img').src = dataUrl;
     ui.overlayResult.classList.remove('hidden');
@@ -1520,12 +1650,12 @@ function finishGame() {
         name: state.playerName,
         driverScore: state.driverScore,
         salvageScore: state.salvageScore,
-        total: state.driverScore + state.salvageScore
+        total: totalScore
     });
 }
 
 // ==========================================
-// 9. 像素圖示與登船票繪圖引擎
+// 9. 像素圖示與四級專屬登船票繪圖引擎
 // ==========================================
 function drawPixelJackAndRose(cx, cy) {
     ctx.save();
@@ -1760,31 +1890,82 @@ function drawPixelIcon(targetCtx, id, x, y, scale = 1) {
     targetCtx.restore();
 }
 
-function generateTitanicBoardingTicket(dRank, sRank) {
+function drawTierEmblem(cx, x, y, tierId) {
+    cx.save();
+    cx.translate(x, y);
+
+    if (tierId === 'FIRST') {
+        // 頭等艙皇家皇冠徽章
+        cx.fillStyle = '#fbbf24';
+        cx.fillRect(-28, 6, 56, 12);
+        cx.fillRect(-28, -12, 10, 18);
+        cx.fillRect(-5, -18, 10, 24);
+        cx.fillRect(18, -12, 10, 18);
+        cx.fillStyle = '#ef4444';
+        cx.fillRect(-25, -16, 4, 4);
+        cx.fillRect(-2, -22, 4, 4);
+        cx.fillRect(21, -16, 4, 4);
+    } else if (tierId === 'SECOND') {
+        // 二等艙海軍雙星錨章
+        cx.fillStyle = '#38bdf8';
+        cx.fillRect(-4, -20, 8, 36);
+        cx.fillRect(-18, -8, 36, 6);
+        cx.fillRect(-20, 10, 40, 6);
+        cx.fillStyle = '#fbbf24';
+        cx.fillRect(-24, -18, 6, 6);
+        cx.fillRect(18, -18, 6, 6);
+    } else if (tierId === 'THIRD') {
+        // 三等艙青銅舵輪徽章
+        cx.strokeStyle = '#d97706';
+        cx.lineWidth = 4;
+        cx.strokeRect(-16, -16, 32, 32);
+        cx.fillStyle = '#9a3412';
+        cx.fillRect(-4, -22, 8, 44);
+        cx.fillRect(-22, -4, 44, 8);
+    } else {
+        // 冒險者通行證：像素探索羅盤徽章
+        cx.fillStyle = '#d97706';
+        cx.fillRect(-20, -20, 40, 40);
+        cx.fillStyle = '#0f172a';
+        cx.fillRect(-14, -14, 28, 28);
+        cx.fillStyle = '#ef4444';
+        cx.fillRect(-3, -12, 6, 12);
+        cx.fillStyle = '#f8fafc';
+        cx.fillRect(-3, 0, 6, 12);
+        cx.fillStyle = '#fbbf24';
+        cx.fillRect(-12, -3, 24, 6);
+    }
+
+    cx.restore();
+}
+
+function generateTitanicBoardingTicket(dRank, sRank, tier = getTicketTier(0, false)) {
     const c = document.getElementById('certCanvas');
     const cx = c.getContext('2d');
     const stubX = 810;
 
-    cx.fillStyle = '#06111e';
+    // 1. 依票種切換外框與票面紙質底色
+    cx.fillStyle = tier.bgOuter;
     cx.fillRect(0, 0, c.width, c.height);
 
-    cx.fillStyle = '#f3e7cf';
+    cx.fillStyle = tier.bgCard;
     cx.fillRect(24, 24, c.width - 48, c.height - 48);
 
-    cx.strokeStyle = '#8b261d';
+    cx.strokeStyle = tier.borderMain;
     cx.lineWidth = 5;
     cx.strokeRect(36, 36, c.width - 72, c.height - 72);
-    cx.strokeStyle = '#b8893a';
+    cx.strokeStyle = tier.borderSub;
     cx.lineWidth = 2;
     cx.strokeRect(46, 46, c.width - 92, c.height - 92);
 
-    cx.fillStyle = '#06111e';
+    // 撕票齒孔線
+    cx.fillStyle = tier.bgOuter;
     for (let py = 24; py <= c.height - 24; py += 26) {
         cx.beginPath();
         cx.arc(stubX, py, 8, 0, Math.PI * 2);
         cx.fill();
     }
-    cx.strokeStyle = '#8b261d';
+    cx.strokeStyle = tier.borderMain;
     cx.setLineDash([8, 8]);
     cx.lineWidth = 2;
     cx.beginPath();
@@ -1793,58 +1974,73 @@ function generateTitanicBoardingTicket(dRank, sRank) {
     cx.stroke();
     cx.setLineDash([]);
 
-    cx.fillStyle = '#8b261d';
+    // 2. 頂部等級橫幅
+    cx.fillStyle = tier.headerBg;
     cx.fillRect(58, 58, stubX - 72, 64);
 
     cx.fillStyle = '#ffffff';
-    cx.font = 'bold 26px DotGothic16, monospace';
+    cx.font = 'bold 24px DotGothic16, monospace';
     cx.textAlign = 'left';
-    cx.fillText('★ WHITE STAR LINE · 1ST CLASS PASSAGE', 78, 99);
+    cx.fillText(tier.bannerTitle, 76, 98);
 
     cx.textAlign = 'right';
-    cx.fillStyle = '#fde047';
-    cx.font = 'bold 20px DotGothic16, monospace';
-    cx.fillText('NO. 19120410', stubX - 28, 98);
+    cx.fillStyle = tier.headerText;
+    cx.font = 'bold 19px DotGothic16, monospace';
+    cx.fillText(tier.serialNo, stubX - 24, 98);
 
+    // 3. 主標題與航線
     cx.textAlign = 'left';
     cx.fillStyle = '#1c1917';
-    cx.font = 'bold 50px DotGothic16, monospace';
-    cx.fillText('R.M.S. TITANIC', 76, 182);
+    cx.font = 'bold 48px DotGothic16, monospace';
+    cx.fillText(tier.id === 'ADVENTURER' ? 'WHITE STAR GUILD' : 'R.M.S. TITANIC', 76, 180);
 
     cx.fillStyle = '#57534e';
-    cx.font = 'bold 21px DotGothic16, monospace';
-    cx.fillText('SOUTHAMPTON ➔ CHERBOURG ➔ QUEENSTOWN ➔ NEW YORK', 78, 218);
+    cx.font = 'bold 20px DotGothic16, monospace';
+    cx.fillText(
+        tier.id === 'ADVENTURER'
+            ? 'ADVENTURER EXPLORATION & DEEP-SEA SALVAGE PERMIT'
+            : 'SOUTHAMPTON ➔ CHERBOURG ➔ QUEENSTOWN ➔ NEW YORK',
+        78,
+        216
+    );
 
-    cx.fillStyle = '#ead9b7';
-    cx.strokeStyle = '#b8893a';
+    // 4. 乘客署名框
+    cx.fillStyle = tier.fieldBg;
+    cx.strokeStyle = tier.borderSub;
     cx.lineWidth = 2;
     cx.fillRect(76, 240, 480, 96);
     cx.strokeRect(76, 240, 480, 96);
 
-    cx.fillStyle = '#78716c';
+    cx.fillStyle = '#57534e';
     cx.font = '16px DotGothic16, monospace';
-    cx.fillText('PASSENGER NAME / 登船乘客署名', 92, 266);
+    cx.fillText(
+        tier.id === 'ADVENTURER' ? 'EXPLORER NAME / 冒險者署名' : 'PASSENGER NAME / 登船乘客署名',
+        92,
+        266
+    );
 
-    cx.fillStyle = '#8b261d';
+    cx.fillStyle = tier.accentText;
     cx.font = 'bold 38px DotGothic16, monospace';
     cx.fillText(state.playerName, 92, 316);
 
+    // 5. 右側艦船與等級徽章視窗
     cx.fillStyle = '#0b192c';
     cx.fillRect(574, 240, 214, 152);
-    cx.strokeStyle = '#8b261d';
+    cx.strokeStyle = tier.borderMain;
     cx.lineWidth = 3;
     cx.strokeRect(574, 240, 214, 152);
 
-    drawPixelTitanic(cx, 628, 318, -0.14, true, 0.78);
+    drawPixelTitanic(cx, 628, 318, -0.14, tier.id === 'FIRST', 0.78);
+    drawTierEmblem(cx, 738, 315, tier.id);
 
     const drawTicketField = (fx, fy, fw, lbl, val) => {
-        cx.fillStyle = '#ead9b7';
-        cx.strokeStyle = '#b8893a';
+        cx.fillStyle = tier.fieldBg;
+        cx.strokeStyle = tier.borderSub;
         cx.lineWidth = 2;
         cx.fillRect(fx, fy, fw, 64);
         cx.strokeRect(fx, fy, fw, 64);
 
-        cx.fillStyle = '#78716c';
+        cx.fillStyle = '#57534e';
         cx.font = '14px DotGothic16, monospace';
         cx.fillText(lbl, fx + 10, fy + 22);
 
@@ -1853,35 +2049,40 @@ function generateTitanicBoardingTicket(dRank, sRank) {
         cx.fillText(val, fx + 10, fy + 50);
     };
 
-    drawTicketField(76, 348, 150, 'DATE / 啟航日', '10 APR 1912');
-    drawTicketField(236, 348, 155, 'DECK / 艙等', 'A-DECK · 1ST');
+    drawTicketField(76, 348, 150, 'DATE / 簽發日', '10 APR 1912');
+    drawTicketField(236, 348, 155, 'CLASS / 票級', tier.deckCode);
     drawTicketField(401, 348, 155, 'MAX KNOTS', `${state.maxKnots.toFixed(1)} KTS`);
 
     drawTicketField(76, 426, 345, `第一幕駕駛評分 · ${dRank}`, `${state.driverScore} PTS`);
     drawTicketField(433, 426, 355, `第二幕打撈評分 · ${sRank}`, `${state.salvageScore} PTS`);
 
+    // 6. 右側票根區
     const stubCenter = 950;
     cx.textAlign = 'center';
-    cx.fillStyle = '#8b261d';
-    cx.font = 'bold 22px DotGothic16, monospace';
-    cx.fillText('PASSENGER STUB', stubCenter, 96);
+    cx.fillStyle = tier.accentText;
+    cx.font = 'bold 21px DotGothic16, monospace';
+    cx.fillText(tier.stubClass, stubCenter, 96);
 
     cx.fillStyle = '#1c1917';
-    cx.font = 'bold 24px DotGothic16, monospace';
-    cx.fillText('R.M.S. TITANIC', stubCenter, 182);
+    cx.font = 'bold 22px DotGothic16, monospace';
+    cx.fillText(tier.id === 'ADVENTURER' ? 'GUILD PERMIT' : 'R.M.S. TITANIC', stubCenter, 178);
 
-    cx.fillStyle = '#8b261d';
+    cx.fillStyle = tier.accentText;
     cx.font = 'bold 24px DotGothic16, monospace';
-    cx.fillText(state.playerName, stubCenter, 254);
+    cx.fillText(state.playerName, stubCenter, 248);
+
+    cx.fillStyle = '#57534e';
+    cx.font = '14px DotGothic16, monospace';
+    cx.fillText('TOTAL SCORE', stubCenter, 304);
 
     cx.fillStyle = '#1c1917';
     cx.font = 'bold 42px DotGothic16, monospace';
-    cx.fillText(`${state.driverScore + state.salvageScore}`, stubCenter, 352);
+    cx.fillText(`${state.driverScore + state.salvageScore}`, stubCenter, 354);
 
     cx.fillStyle = '#57534e';
     cx.font = '14px DotGothic16, monospace';
     cx.fillText('41°43′N 49°56′W', stubCenter, 474);
-    cx.fillText('"You jump, I jump"', stubCenter, 502);
+    cx.fillText(tier.isBoardingEligible ? '"BOARDING APPROVED"' : '"QUEST IN PROGRESS"', stubCenter, 502);
 
     return c.toDataURL('image/png');
 }
@@ -2117,13 +2318,13 @@ document.getElementById('btn-close-lb').addEventListener('click', () => {
 
 document.getElementById('btn-download').addEventListener('click', () => {
     const url = document.getElementById('cert-img').src;
+    const tierId = state.ticketTier ? state.ticketTier.id : 'ADVENTURER';
     const a = document.createElement('a');
-    a.download = `RMS_Titanic_Boarding_Pass_${state.playerName}.png`;
+    a.download = `RMS_Titanic_${tierId}_Ticket_${state.playerName}.png`;
     a.href = url;
     a.click();
 });
 
-// 強制停用畫布預設瀏覽器捲動/縮放手勢，確保手機觸控滑動不被中斷
 canvas.style.touchAction = 'none';
 canvas.style.webkitUserSelect = 'none';
 canvas.style.userSelect = 'none';
@@ -2172,7 +2373,6 @@ function handleCanvasTapOrPress(p) {
     }
 }
 
-// 電腦滑鼠移動（第二幕移動探照燈）
 canvas.addEventListener('mousemove', e => {
     if (state.phase === 'ACT2') {
         const p = getCanvasPos(e.clientX, e.clientY);
@@ -2181,13 +2381,11 @@ canvas.addEventListener('mousemove', e => {
     }
 });
 
-// 電腦滑鼠點擊
 canvas.addEventListener('mousedown', e => {
     const p = getCanvasPos(e.clientX, e.clientY);
     handleCanvasTapOrPress(p);
 });
 
-// 手機觸控按下（阻止預設行為並立即回應點擊/移動探照燈）
 canvas.addEventListener('touchstart', e => {
     if (e.cancelable) e.preventDefault();
     if (!e.touches || e.touches.length === 0) return;
@@ -2196,7 +2394,6 @@ canvas.addEventListener('touchstart', e => {
     handleCanvasTapOrPress(p);
 }, { passive: false });
 
-// 手機手指滑動（第二幕即時追蹤指尖移動探照燈，大廳也可拖曳引導小人）
 canvas.addEventListener('touchmove', e => {
     if (e.cancelable) e.preventDefault();
     if (!e.touches || e.touches.length === 0) return;
@@ -2243,9 +2440,10 @@ window.addEventListener('keyup', e => {
     state.keysPressed[e.key.toLowerCase()] = false;
 });
 
-// 初始化啟動：先進入大廳操作教學導覽
+// 初始化啟動：先簽發見習冒險者通行證，再進入大廳操作教學導覽
 initStars();
 initLobbyNpcs();
+issueStarterAdventurerTicket();
 initFirebase();
 updateLobbyHUD();
 openTutorial('LOBBY');
