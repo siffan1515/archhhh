@@ -1,10 +1,18 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getFirestore, collection, getDocs, addDoc, query, orderBy, limit, serverTimestamp } from 'firebase/firestore';
+import {
+    getFirestore,
+    collection,
+    addDoc,
+    getDocs,
+    query,
+    orderBy,
+    limit,
+    serverTimestamp
+} from 'firebase/firestore';
 
 const firebaseConfig = {
     apiKey: process.env.FIREBASE_API_KEY,
     authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-    databaseURL: process.env.FIREBASE_DATABASE_URL,
     projectId: process.env.FIREBASE_PROJECT_ID,
     storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
     messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
@@ -12,52 +20,70 @@ const firebaseConfig = {
     measurementId: process.env.FIREBASE_MEASUREMENT_ID
 };
 
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 const db = getFirestore(app);
+const COLLECTION_NAME = 'titanic_pixel_records';
 
 export default async function handler(req, res) {
-    try {
-        // 1. 讀取前 10 名排行榜 (GET /api/leaderboard)
-        if (req.method === 'GET') {
+    if (req.method === 'GET') {
+        try {
+            // 撈取足夠多筆紀錄，並在伺服器端過濾出「每位玩家各自的最佳成績」
             const q = query(
-                collection(db, 'titanic_pixel_records'),
+                collection(db, COLLECTION_NAME),
                 orderBy('total', 'desc'),
-                limit(10)
+                limit(300)
             );
             const snap = await getDocs(q);
-            const items = [];
-            snap.forEach(doc => items.push(doc.data()));
+
+            const bestByPlayer = new Map();
+            snap.forEach((doc) => {
+                const d = doc.data();
+                const rawName = String(d.name || '無名船長').trim();
+                const key = rawName.toLowerCase();
+                const total = Number(d.total) || 0;
+
+                if (!bestByPlayer.has(key) || total > bestByPlayer.get(key).total) {
+                    bestByPlayer.set(key, {
+                        id: doc.id,
+                        name: rawName,
+                        driverScore: Number(d.driverScore) || 0,
+                        salvageScore: Number(d.salvageScore) || 0,
+                        total
+                    });
+                }
+            });
+
+            const items = Array.from(bestByPlayer.values()).sort((a, b) => b.total - a.total);
             return res.status(200).json({ ok: true, items });
+        } catch (err) {
+            console.error('Firestore GET error:', err);
+            return res.status(500).json({ ok: false, error: '雲端資料庫連線失敗' });
         }
+    }
 
-        // 2. 寫入新玩家成績 (POST /api/leaderboard)
-        if (req.method === 'POST') {
-            const { name, driverScore, salvageScore, total } = req.body || {};
+    if (req.method === 'POST') {
+        try {
+            const { name, driverScore, salvageScore } = req.body || {};
+            const cleanName = String(name || 'Jack Dawson').trim().slice(0, 16) || 'Jack Dawson';
+            const dScore = Number(driverScore) || 0;
+            const sScore = Number(salvageScore) || 0;
+            const total = dScore + sScore;
 
-            // 後端二次防作弊驗證
-            if (
-                typeof name !== 'string' || name.trim().length < 1 || name.trim().length > 16 ||
-                typeof driverScore !== 'number' || driverScore < 0 || driverScore > 15000 ||
-                typeof salvageScore !== 'number' || salvageScore < 0 || salvageScore > 10000 ||
-                total !== driverScore + salvageScore
-            ) {
-                return res.status(400).json({ ok: false, error: '無效的分數資料' });
-            }
-
-            await addDoc(collection(db, 'titanic_pixel_records'), {
-                name: name.trim(),
-                driverScore,
-                salvageScore,
+            await addDoc(collection(db, COLLECTION_NAME), {
+                name: cleanName,
+                driverScore: dScore,
+                salvageScore: sScore,
                 total,
                 createdAt: serverTimestamp()
             });
 
             return res.status(200).json({ ok: true });
+        } catch (err) {
+            console.error('Firestore POST error:', err);
+            return res.status(500).json({ ok: false, error: '成績寫入失敗' });
         }
-
-        return res.status(405).json({ ok: false, error: '不支援的請求方式' });
-    } catch (err) {
-        console.error('Leaderboard API Error:', err);
-        return res.status(500).json({ ok: false, error: '雲端資料庫連線失敗' });
     }
+
+    res.setHeader('Allow', ['GET', 'POST']);
+    return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
 }

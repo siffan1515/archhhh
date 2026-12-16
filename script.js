@@ -68,7 +68,7 @@ async function saveRecord(record) {
     const local = JSON.parse(localStorage.getItem('titanic_px_records_v5') || '[]');
     local.push(record);
     local.sort((a, b) => b.total - a.total);
-    localStorage.setItem('titanic_px_records_v5', JSON.stringify(local.slice(0, 15)));
+    localStorage.setItem('titanic_px_records_v5', JSON.stringify(local.slice(0, 50)));
 
     try {
         await fetch('/api/leaderboard', {
@@ -78,7 +78,7 @@ async function saveRecord(record) {
         });
     } catch (e) { }
 
-    loadLeaderboard();
+    await loadLeaderboard();
 }
 
 async function loadLeaderboard() {
@@ -100,7 +100,15 @@ async function loadLeaderboard() {
     }
 
     if (items.length === 0) {
-        items = JSON.parse(localStorage.getItem('titanic_px_records_v5') || '[]');
+        const rawLocal = JSON.parse(localStorage.getItem('titanic_px_records_v5') || '[]');
+        const map = new Map();
+        rawLocal.forEach(r => {
+            const key = String(r.name || '').trim().toLowerCase();
+            if (!map.has(key) || r.total > map.get(key).total) {
+                map.set(key, r);
+            }
+        });
+        items = Array.from(map.values()).sort((a, b) => b.total - a.total);
     }
 
     cachedLeaderboard = items;
@@ -111,13 +119,13 @@ async function loadLeaderboard() {
         return;
     }
 
+    // 顯示所有玩家各自的最高成績（不限前 10 名）
     listEl.innerHTML = items
-        .slice(0, 10)
         .map(
             (r, idx) => `
       <li>
         <span><strong style="color:#fbbf24">#${idx + 1}</strong> ${escapeHtml(r.name)}</span>
-        <span style="color:#38bdf8">航 ${r.driverScore} / 撈 ${r.salvageScore}</span>
+        <span style="color:#38bdf8"><strong style="color:#fde047">${r.total}分</strong> (航${r.driverScore}/撈${r.salvageScore})</span>
       </li>
     `
         )
