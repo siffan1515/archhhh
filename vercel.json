@@ -1,4 +1,0 @@
-{
-  "buildCommand": "node generate-config.js",
-  "outputDirectory": "."
-}

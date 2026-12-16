@@ -2,7 +2,7 @@
  * RMS TITANIC 1912 | 冒險者大廳、冰海夜航、深海考古打撈與南安普敦登船港
  * 1. 遊戲前「冒險者公會大廳」(LOBBY_GUILD)：可自由走動、名冊改名、看雲端榜單、至櫃檯出發
  * 2. 遊戲後「南安普敦碼頭大廳」(LOBBY_DOCK)：憑遊戲結束取得的頭等艙船票前往棧橋檢票登船啟航！
- * 3. 大廳、第一幕、第二幕皆配備專屬操作教學導覽
+ * 3. 排行榜透過 /api/leaderboard 後端代理與 Cloud Firestore 溝通，前端零金鑰暴露
  */
 
 // ==========================================
@@ -56,44 +56,11 @@ function sfxShipHorn() {
 }
 
 // ==========================================
-// 1. Firebase 雲端連線設定（從 window.ENV 讀取）
+// 1. 透過 Vercel 後端代理連線排行榜（前端零金鑰暴露）
 // ==========================================
-const ENV = window.ENV || {};
-const FIREBASE_CONFIG = {
-    apiKey: ENV.FIREBASE_API_KEY || '',
-    authDomain: ENV.FIREBASE_AUTH_DOMAIN || '',
-    databaseURL: ENV.FIREBASE_DATABASE_URL || '',
-    projectId: ENV.FIREBASE_PROJECT_ID || '',
-    storageBucket: ENV.FIREBASE_STORAGE_BUCKET || '',
-    messagingSenderId: ENV.FIREBASE_MESSAGING_SENDER_ID || '',
-    appId: ENV.FIREBASE_APP_ID || '',
-    measurementId: ENV.FIREBASE_MEASUREMENT_ID || ''
-};
-
-let db = null;
-let cloudReady = false;
 let cachedLeaderboard = [];
 
 function initFirebase() {
-    const pill = document.getElementById('fb-status');
-    try {
-        if (
-            typeof firebase !== 'undefined' &&
-            FIREBASE_CONFIG.apiKey &&
-            FIREBASE_CONFIG.apiKey !== 'YOUR_API_KEY'
-        ) {
-            if (!firebase.apps.length) {
-                firebase.initializeApp(FIREBASE_CONFIG);
-            }
-            db = firebase.firestore();
-            cloudReady = true;
-            pill.textContent = '🟢 雲端連線';
-        } else {
-            pill.textContent = '🟡 本機航誌';
-        }
-    } catch (e) {
-        pill.textContent = '🟡 本機航誌';
-    }
     loadLeaderboard();
 }
 
@@ -103,14 +70,14 @@ async function saveRecord(record) {
     local.sort((a, b) => b.total - a.total);
     localStorage.setItem('titanic_px_records_v5', JSON.stringify(local.slice(0, 15)));
 
-    if (cloudReady && db) {
-        try {
-            await db.collection('titanic_pixel_records').add({
-                ...record,
-                createdAt: firebase.firestore.FieldValue.serverTimestamp()
-            });
-        } catch (e) { }
-    }
+    try {
+        await fetch('/api/leaderboard', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(record)
+        });
+    } catch (e) { }
+
     loadLeaderboard();
 }
 
@@ -119,18 +86,17 @@ async function loadLeaderboard() {
     const pill = document.getElementById('fb-status');
     let items = [];
 
-    if (cloudReady && db) {
-        try {
-            const snap = await db
-                .collection('titanic_pixel_records')
-                .orderBy('total', 'desc')
-                .limit(10)
-                .get();
-            snap.forEach(doc => items.push(doc.data()));
+    try {
+        const res = await fetch('/api/leaderboard');
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            items = data.items || [];
             pill.textContent = '🟢 雲端連線';
-        } catch (e) {
+        } else {
             pill.textContent = '🟠 權限受限(本機)';
         }
+    } catch (e) {
+        pill.textContent = '🟡 本機航誌';
     }
 
     if (items.length === 0) {
@@ -677,7 +643,6 @@ function updateLobby(dt) {
     }
 
     if (vx !== 0 || vy !== 0) {
-        // 鍵盤介入時取消自動尋路
         av.targetX = null;
         av.targetY = null;
         av.pendingAction = null;
@@ -1017,21 +982,18 @@ function drawDockLobby() {
     const shipX = 210 + state.shipDepartOffset;
     ctx.save();
     ctx.translate(Math.round(shipX), 132);
-    // 船身
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(-145, -18, 290, 34);
     ctx.fillStyle = '#b91c1c';
     ctx.fillRect(-145, 12, 290, 6);
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(-125, -32, 250, 14);
-    // 四根煙囪
     [-85, -35, 15, 65].forEach(fx => {
         ctx.fillStyle = '#d97706';
         ctx.fillRect(fx, -56, 18, 24);
         ctx.fillStyle = '#020617';
         ctx.fillRect(fx, -56, 18, 6);
     });
-    // 船艙燈火
     ctx.fillStyle = '#fde047';
     for (let wx = -115; wx <= 110; wx += 14) {
         ctx.fillRect(wx, -26, 6, 4);
@@ -1091,7 +1053,6 @@ function drawDockLobby() {
             true
         );
     } else {
-        // 已登船啟航橫幅
         ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
         ctx.strokeStyle = '#fbbf24';
         ctx.lineWidth = 3;
@@ -2210,7 +2171,6 @@ canvas.addEventListener('pointerdown', e => {
     if (state.phase === 'LOBBY_GUILD' || state.phase === 'LOBBY_DOCK') {
         if (state.phase === 'LOBBY_DOCK' && state.boardedShip) return;
 
-        // 檢查是否直接點擊某個設施（點擊會自動走過去並觸發互動）
         const stations = state.phase === 'LOBBY_GUILD' ? GUILD_STATIONS : DOCK_STATIONS;
         let clickedStation = null;
         for (const st of stations) {
@@ -2220,7 +2180,6 @@ canvas.addEventListener('pointerdown', e => {
             }
         }
 
-        // 檢查是否點擊大廳 NPC 聊天
         if (state.phase === 'LOBBY_GUILD' && !clickedStation) {
             for (const npc of state.lobbyNpcs) {
                 if (Math.hypot(p.x - npc.x, p.y - npc.y) <= 28) {

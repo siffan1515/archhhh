@@ -1,0 +1,7 @@
+{
+    "name": "titanic-1912-game",
+    "private": true,
+    "dependencies": {
+        "firebase": "^10.12.2"
+    }
+}
