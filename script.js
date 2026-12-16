@@ -65,11 +65,17 @@ function initFirebase() {
 }
 
 async function saveRecord(record) {
-    const local = JSON.parse(localStorage.getItem('titanic_px_records_v5') || '[]');
-    local.push(record);
-    local.sort((a, b) => b.total - a.total);
-    localStorage.setItem('titanic_px_records_v5', JSON.stringify(local.slice(0, 50)));
-
+    const rawLocal = JSON.parse(localStorage.getItem('titanic_px_records_v5') || '[]');
+    rawLocal.push(record);
+    const dedupMap = new Map();
+    rawLocal.forEach(r => {
+        const key = String(r.name || '').trim().toLowerCase();
+        if (!dedupMap.has(key) || r.total > dedupMap.get(key).total) {
+            dedupMap.set(key, r);
+        }
+    });
+    const sortedLocal = Array.from(dedupMap.values()).sort((a, b) => b.total - a.total);
+    localStorage.setItem('titanic_px_records_v5', JSON.stringify(sortedLocal.slice(0, 50)));
     try {
         await fetch('/api/leaderboard', {
             method: 'POST',
@@ -1213,123 +1219,127 @@ function updateAct1(dt) {
 
     if (state.boostTimer > 0) {
         state.boostTimer -= dt;
+        if (state.boostTimer <= 0) {
+            state.hitCooldown = 0.5;
+        }
         state.maxKnots = Math.max(state.maxKnots, 30.2);
         ui.knotsLbl.textContent = '🔥 30.2 節極速！';
-    } else {
-        const k = (23.0 + elapsed * 0.11).toFixed(1);
-        state.maxKnots = Math.max(state.maxKnots, parseFloat(k));
-        ui.knotsLbl.textContent = `${k} 節`;
     }
+} else {
+    const k = (23.0 + elapsed * 0.11).toFixed(1);
+    state.maxKnots = Math.max(state.maxKnots, parseFloat(k));
+    ui.knotsLbl.textContent = `${k} 節`;
+}
 
-    state.shipX += (LANES[state.lane] - state.shipX) * 0.28;
-    const speed = state.boostTimer > 0 ? 500 : baseSpeed;
+state.shipX += (LANES[state.lane] - state.shipX) * 0.28;
+const speed = state.boostTimer > 0 ? 500 : baseSpeed;
 
-    if (state.act1Time <= 3.0 && !state.megaWall) {
-        state.boostTimer = 0;
-        state.megaWall = { y: 150, hit: false };
-    }
+if (state.act1Time <= 3.0 && !state.megaWall) {
+    state.boostTimer = 0;
+    state.megaWall = { y: 150, hit: false };
+}
 
-    if (!state.megaWall) {
-        spawnClock -= dt;
-        if (spawnClock <= 0) {
-            const safeLane = Math.floor(Math.random() * 3);
-            // 開場 4 秒即開始出現雙航道冰山封鎖，後期雙冰山機率高達 82%
-            const isDoubleIceWave = elapsed > 4 && Math.random() < Math.min(0.82, 0.42 + elapsed * 0.008);
+if (!state.megaWall) {
+    spawnClock -= dt;
+    if (spawnClock <= 0) {
+        const safeLane = Math.floor(Math.random() * 3);
+        // 開場 4 秒即開始出現雙航道冰山封鎖，後期雙冰山機率高達 82%
+        const isDoubleIceWave = elapsed > 4 && Math.random() < Math.min(0.82, 0.42 + elapsed * 0.008);
 
-            if (isDoubleIceWave) {
-                [0, 1, 2].forEach(l => {
-                    if (l !== safeLane) {
-                        state.obstacles.push({ x: LANES[l], y: 165, kind: 'ICE', broken: false, vx: 0, vy: 0 });
-                    } else if (Math.random() < 0.26) {
-                        const bonus = Math.random() < 0.48 ? 'FIRE' : 'WATCH';
-                        state.obstacles.push({ x: LANES[l], y: 165, kind: bonus, broken: false, vx: 0, vy: 0 });
-                    }
-                });
-            } else {
-                const lane = Math.floor(Math.random() * 3);
-                const r = Math.random();
-                const kind = r < 0.14 ? 'FIRE' : r < 0.26 ? 'WATCH' : 'ICE';
-                state.obstacles.push({ x: LANES[lane], y: 165, kind, broken: false, vx: 0, vy: 0 });
-            }
-
-            // 縮短障礙物生成冷卻時間（最快每 0.33 秒一波）
-            spawnClock = Math.max(0.33, 0.56 - elapsed * 0.0042);
-        }
-    }
-
-    for (let i = state.obstacles.length - 1; i >= 0; i--) {
-        const o = state.obstacles[i];
-        if (o.broken) {
-            o.x += o.vx;
-            o.y += o.vy;
-            o.vy += 0.4;
-            if (o.y > 620) state.obstacles.splice(i, 1);
-            continue;
+        if (isDoubleIceWave) {
+            [0, 1, 2].forEach(l => {
+                if (l !== safeLane) {
+                    state.obstacles.push({ x: LANES[l], y: 165, kind: 'ICE', broken: false, vx: 0, vy: 0 });
+                } else if (Math.random() < 0.26) {
+                    const bonus = Math.random() < 0.48 ? 'FIRE' : 'WATCH';
+                    state.obstacles.push({ x: LANES[l], y: 165, kind: bonus, broken: false, vx: 0, vy: 0 });
+                }
+            });
+        } else {
+            const lane = Math.floor(Math.random() * 3);
+            const r = Math.random();
+            const kind = r < 0.14 ? 'FIRE' : r < 0.26 ? 'WATCH' : 'ICE';
+            state.obstacles.push({ x: LANES[lane], y: 165, kind, broken: false, vx: 0, vy: 0 });
         }
 
-        o.y += speed * dt;
+        // 縮短障礙物生成冷卻時間（最快每 0.33 秒一波）
+        spawnClock = Math.max(0.33, 0.56 - elapsed * 0.0042);
+    }
+}
 
-        if (Math.abs(o.y - state.shipY) < 42 && Math.abs(o.x - state.shipX) < 35) {
-            if (o.kind === 'WATCH') {
-                state.driverScore += 110;
-                sfxPickup();
-                spawnBurst(o.x, o.y, '#fde047', 10);
-                state.obstacles.splice(i, 1);
-            } else if (o.kind === 'FIRE') {
-                state.driverScore += 80;
-                state.fireballs++;
-                sfxPickup();
-                spawnBurst(o.x, o.y, '#fb923c', 12);
-                if (state.fireballs >= 3) {
-                    state.fireballs = 0;
-                    state.boostTimer = 4.0;
-                    state.driverScore += 200;
-                    sfxBoost();
-                    showFeedback('🔥 鍋爐全開！4.0 秒無敵衝刺撞碎冰山！', '#f59e0b');
-                }
-                state.obstacles.splice(i, 1);
-            } else if (o.kind === 'ICE') {
-                if (state.boostTimer > 0) {
-                    o.broken = true;
-                    o.vx = (Math.random() - 0.5) * 15;
-                    o.vy = -9;
-                    state.driverScore += 160;
-                    state.shake = 7;
-                    playTone(220, 'square', 0.08, 0.08);
-                    spawnBurst(o.x, o.y, '#e0f2fe', 14);
-                } else {
-                    // 撞冰重扣 280 分，避免隨便玩也能輕鬆高分
-                    state.driverScore = Math.max(0, state.driverScore - 280);
-                    state.hitCooldown = 0.45;
-                    state.shake = 18;
-                    sfxCrash();
-                    spawnBurst(o.x, o.y, '#bae6fd', 14);
-                    showFeedback('💥 猛烈撞擊浮冰！船體重創 (-280 分)', '#ef4444');
-                    state.obstacles.splice(i, 1);
-                }
-            }
-        } else if (o.y > 620) {
-            if (o.kind === 'ICE') state.driverScore += 25;
+for (let i = state.obstacles.length - 1; i >= 0; i--) {
+    const o = state.obstacles[i];
+    if (o.broken) {
+        o.x += o.vx;
+        o.y += o.vy;
+        o.vy += 0.4;
+        if (o.y > 620) state.obstacles.splice(i, 1);
+        continue;
+    }
+
+    o.y += speed * dt;
+
+    if (Math.abs(o.y - state.shipY) < 42 && Math.abs(o.x - state.shipX) < 35) {
+        if (o.kind === 'WATCH') {
+            state.driverScore += 110;
+            sfxPickup();
+            spawnBurst(o.x, o.y, '#fde047', 10);
             state.obstacles.splice(i, 1);
+        } else if (o.kind === 'FIRE') {
+            state.driverScore += 80;
+            state.fireballs++;
+            sfxPickup();
+            spawnBurst(o.x, o.y, '#fb923c', 12);
+            if (state.fireballs >= 3) {
+                state.fireballs = 0;
+                state.boostTimer = 4.0;
+                state.driverScore += 200;
+                sfxBoost();
+                showFeedback('🔥 鍋爐全開！4.0 秒無敵衝刺撞碎冰山！', '#f59e0b');
+            }
+            state.obstacles.splice(i, 1);
+        } else if (o.kind === 'ICE') {
+            if (state.boostTimer > 0) {
+                o.broken = true;
+                o.vx = (Math.random() - 0.5) * 15;
+                o.vy = -9;
+                state.driverScore += 160;
+                state.shake = 7;
+                playTone(220, 'square', 0.08, 0.08);
+                spawnBurst(o.x, o.y, '#e0f2fe', 14);
+            } else {
+                // 撞冰重扣 280 分，避免隨便玩也能輕鬆高分
+                state.driverScore = Math.max(0, state.driverScore - 280);
+                state.hitCooldown = 0.45;
+                state.shake = 18;
+                sfxCrash();
+                spawnBurst(o.x, o.y, '#bae6fd', 14);
+                showFeedback('💥 猛烈撞擊浮冰！船體重創 (-280 分)', '#ef4444');
+                state.obstacles.splice(i, 1);
+            }
         }
+    } else if (o.y > 620) {
+        if (o.kind === 'ICE') state.driverScore += 25;
+        state.obstacles.splice(i, 1);
     }
+}
 
-    if (state.megaWall) {
-        state.megaWall.y += 160 * dt;
-        if (state.megaWall.y >= state.shipY - 58 && !state.megaWall.hit) {
-            state.megaWall.hit = true;
-            state.shake = 24;
-            sfxCrash();
-            spawnBurst(state.shipX, state.shipY - 50, '#ffffff', 30);
-            state.phase = 'SINKING';
-            state.sinkTimer = 0;
-            ui.ctrlAct1.classList.add('hidden');
-            ui.stageTag.textContent = 'CQD · SOS · 41°43′N';
-            ui.timer.textContent = '1912';
-        }
+if (state.megaWall) {
+    state.megaWall.y += 160 * dt;
+    if (state.megaWall.y >= state.shipY - 58 && !state.megaWall.hit) {
+        state.megaWall.hit = true;
+        state.shake = 24;
+        sfxCrash();
+        spawnBurst(state.shipX, state.shipY - 50, '#ffffff', 30);
+        state.phase = 'SINKING';
+        state.sinkTimer = 0;
+        ui.ctrlAct1.classList.add('hidden');
+        ui.stageTag.textContent = 'CQD · SOS · 41°43′N';
+        ui.timer.textContent = '1912';
     }
+}
 
-    updateHUD();
+updateHUD();
 }
 
 function spawnBurst(x, y, color, count) {
