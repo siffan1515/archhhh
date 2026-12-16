@@ -1,6 +1,7 @@
 {
-    "name": "titanic-1912-game",
+    "name": "archhhh",
     "private": true,
+    "type": "module",
     "dependencies": {
         "firebase": "^10.12.2"
     }
