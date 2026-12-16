@@ -76,6 +76,7 @@ async function saveRecord(record) {
     });
     const sortedLocal = Array.from(dedupMap.values()).sort((a, b) => b.total - a.total);
     localStorage.setItem('titanic_px_records_v5', JSON.stringify(sortedLocal.slice(0, 50)));
+
     try {
         await fetch('/api/leaderboard', {
             method: 'POST',
@@ -646,7 +647,7 @@ function openTutorial(mode) {
         <div class="tut-icon">🔥</div>
         <div>
           <strong>2. 搶吃鍋爐火球發動無敵衝刺</strong>
-          <span>躲過單座浮冰僅加 25 分，必須積極收集 <b>3 顆火球</b>啟動 4.2 秒無敵衝刺撞碎冰山，才能賺取高分！</span>
+          <span>躲過單座浮冰僅加 25 分，必須積極收集 <b>3 顆火球</b>啟動 4.0 秒無敵衝刺撞碎冰山，才能賺取高分！</span>
         </div>
       </div>
     `;
@@ -1214,7 +1215,6 @@ function updateAct1(dt) {
     if (state.hitCooldown > 0) state.hitCooldown -= dt;
 
     const elapsed = 60 - state.act1Time;
-    // 提高基礎航速與隨時間的加速度
     const baseSpeed = 365 + elapsed * 3.8;
 
     if (state.boostTimer > 0) {
@@ -1224,122 +1224,118 @@ function updateAct1(dt) {
         }
         state.maxKnots = Math.max(state.maxKnots, 30.2);
         ui.knotsLbl.textContent = '🔥 30.2 節極速！';
-    }
-} else {
-    const k = (23.0 + elapsed * 0.11).toFixed(1);
-    state.maxKnots = Math.max(state.maxKnots, parseFloat(k));
-    ui.knotsLbl.textContent = `${k} 節`;
-}
-
-state.shipX += (LANES[state.lane] - state.shipX) * 0.28;
-const speed = state.boostTimer > 0 ? 500 : baseSpeed;
-
-if (state.act1Time <= 3.0 && !state.megaWall) {
-    state.boostTimer = 0;
-    state.megaWall = { y: 150, hit: false };
-}
-
-if (!state.megaWall) {
-    spawnClock -= dt;
-    if (spawnClock <= 0) {
-        const safeLane = Math.floor(Math.random() * 3);
-        // 開場 4 秒即開始出現雙航道冰山封鎖，後期雙冰山機率高達 82%
-        const isDoubleIceWave = elapsed > 4 && Math.random() < Math.min(0.82, 0.42 + elapsed * 0.008);
-
-        if (isDoubleIceWave) {
-            [0, 1, 2].forEach(l => {
-                if (l !== safeLane) {
-                    state.obstacles.push({ x: LANES[l], y: 165, kind: 'ICE', broken: false, vx: 0, vy: 0 });
-                } else if (Math.random() < 0.26) {
-                    const bonus = Math.random() < 0.48 ? 'FIRE' : 'WATCH';
-                    state.obstacles.push({ x: LANES[l], y: 165, kind: bonus, broken: false, vx: 0, vy: 0 });
-                }
-            });
-        } else {
-            const lane = Math.floor(Math.random() * 3);
-            const r = Math.random();
-            const kind = r < 0.14 ? 'FIRE' : r < 0.26 ? 'WATCH' : 'ICE';
-            state.obstacles.push({ x: LANES[lane], y: 165, kind, broken: false, vx: 0, vy: 0 });
-        }
-
-        // 縮短障礙物生成冷卻時間（最快每 0.33 秒一波）
-        spawnClock = Math.max(0.33, 0.56 - elapsed * 0.0042);
-    }
-}
-
-for (let i = state.obstacles.length - 1; i >= 0; i--) {
-    const o = state.obstacles[i];
-    if (o.broken) {
-        o.x += o.vx;
-        o.y += o.vy;
-        o.vy += 0.4;
-        if (o.y > 620) state.obstacles.splice(i, 1);
-        continue;
+    } else {
+        const k = (23.0 + elapsed * 0.11).toFixed(1);
+        state.maxKnots = Math.max(state.maxKnots, parseFloat(k));
+        ui.knotsLbl.textContent = `${k} 節`;
     }
 
-    o.y += speed * dt;
+    state.shipX += (LANES[state.lane] - state.shipX) * 0.28;
+    const speed = state.boostTimer > 0 ? 500 : baseSpeed;
 
-    if (Math.abs(o.y - state.shipY) < 42 && Math.abs(o.x - state.shipX) < 35) {
-        if (o.kind === 'WATCH') {
-            state.driverScore += 110;
-            sfxPickup();
-            spawnBurst(o.x, o.y, '#fde047', 10);
-            state.obstacles.splice(i, 1);
-        } else if (o.kind === 'FIRE') {
-            state.driverScore += 80;
-            state.fireballs++;
-            sfxPickup();
-            spawnBurst(o.x, o.y, '#fb923c', 12);
-            if (state.fireballs >= 3) {
-                state.fireballs = 0;
-                state.boostTimer = 4.0;
-                state.driverScore += 200;
-                sfxBoost();
-                showFeedback('🔥 鍋爐全開！4.0 秒無敵衝刺撞碎冰山！', '#f59e0b');
-            }
-            state.obstacles.splice(i, 1);
-        } else if (o.kind === 'ICE') {
-            if (state.boostTimer > 0) {
-                o.broken = true;
-                o.vx = (Math.random() - 0.5) * 15;
-                o.vy = -9;
-                state.driverScore += 160;
-                state.shake = 7;
-                playTone(220, 'square', 0.08, 0.08);
-                spawnBurst(o.x, o.y, '#e0f2fe', 14);
+    if (state.act1Time <= 3.0 && !state.megaWall) {
+        state.boostTimer = 0;
+        state.megaWall = { y: 150, hit: false };
+    }
+
+    if (!state.megaWall) {
+        spawnClock -= dt;
+        if (spawnClock <= 0) {
+            const safeLane = Math.floor(Math.random() * 3);
+            const isDoubleIceWave = elapsed > 4 && Math.random() < Math.min(0.82, 0.42 + elapsed * 0.008);
+
+            if (isDoubleIceWave) {
+                [0, 1, 2].forEach(l => {
+                    if (l !== safeLane) {
+                        state.obstacles.push({ x: LANES[l], y: 165, kind: 'ICE', broken: false, vx: 0, vy: 0 });
+                    } else if (Math.random() < 0.26) {
+                        const bonus = Math.random() < 0.48 ? 'FIRE' : 'WATCH';
+                        state.obstacles.push({ x: LANES[l], y: 165, kind: bonus, broken: false, vx: 0, vy: 0 });
+                    }
+                });
             } else {
-                // 撞冰重扣 280 分，避免隨便玩也能輕鬆高分
-                state.driverScore = Math.max(0, state.driverScore - 280);
-                state.hitCooldown = 0.45;
-                state.shake = 18;
-                sfxCrash();
-                spawnBurst(o.x, o.y, '#bae6fd', 14);
-                showFeedback('💥 猛烈撞擊浮冰！船體重創 (-280 分)', '#ef4444');
-                state.obstacles.splice(i, 1);
+                const lane = Math.floor(Math.random() * 3);
+                const r = Math.random();
+                const kind = r < 0.14 ? 'FIRE' : r < 0.26 ? 'WATCH' : 'ICE';
+                state.obstacles.push({ x: LANES[lane], y: 165, kind, broken: false, vx: 0, vy: 0 });
             }
+
+            spawnClock = Math.max(0.33, 0.56 - elapsed * 0.0042);
         }
-    } else if (o.y > 620) {
-        if (o.kind === 'ICE') state.driverScore += 25;
-        state.obstacles.splice(i, 1);
     }
-}
 
-if (state.megaWall) {
-    state.megaWall.y += 160 * dt;
-    if (state.megaWall.y >= state.shipY - 58 && !state.megaWall.hit) {
-        state.megaWall.hit = true;
-        state.shake = 24;
-        sfxCrash();
-        spawnBurst(state.shipX, state.shipY - 50, '#ffffff', 30);
-        state.phase = 'SINKING';
-        state.sinkTimer = 0;
-        ui.ctrlAct1.classList.add('hidden');
-        ui.stageTag.textContent = 'CQD · SOS · 41°43′N';
-        ui.timer.textContent = '1912';
+    for (let i = state.obstacles.length - 1; i >= 0; i--) {
+        const o = state.obstacles[i];
+        if (o.broken) {
+            o.x += o.vx;
+            o.y += o.vy;
+            o.vy += 0.4;
+            if (o.y > 620) state.obstacles.splice(i, 1);
+            continue;
+        }
+
+        o.y += speed * dt;
+
+        if (Math.abs(o.y - state.shipY) < 42 && Math.abs(o.x - state.shipX) < 35) {
+            if (o.kind === 'WATCH') {
+                state.driverScore += 110;
+                sfxPickup();
+                spawnBurst(o.x, o.y, '#fde047', 10);
+                state.obstacles.splice(i, 1);
+            } else if (o.kind === 'FIRE') {
+                state.driverScore += 80;
+                state.fireballs++;
+                sfxPickup();
+                spawnBurst(o.x, o.y, '#fb923c', 12);
+                if (state.fireballs >= 3) {
+                    state.fireballs = 0;
+                    state.boostTimer = 4.0;
+                    state.driverScore += 200;
+                    sfxBoost();
+                    showFeedback('🔥 鍋爐全開！4.0 秒無敵衝刺撞碎冰山！', '#f59e0b');
+                }
+                state.obstacles.splice(i, 1);
+            } else if (o.kind === 'ICE') {
+                if (state.boostTimer > 0) {
+                    o.broken = true;
+                    o.vx = (Math.random() - 0.5) * 15;
+                    o.vy = -9;
+                    state.driverScore += 160;
+                    state.shake = 7;
+                    playTone(220, 'square', 0.08, 0.08);
+                    spawnBurst(o.x, o.y, '#e0f2fe', 14);
+                } else {
+                    state.driverScore = Math.max(0, state.driverScore - 280);
+                    state.hitCooldown = 0.45;
+                    state.shake = 18;
+                    sfxCrash();
+                    spawnBurst(o.x, o.y, '#bae6fd', 14);
+                    showFeedback('💥 猛烈撞擊浮冰！船體重創 (-280 分)', '#ef4444');
+                    state.obstacles.splice(i, 1);
+                }
+            }
+        } else if (o.y > 620) {
+            if (o.kind === 'ICE') state.driverScore += 25;
+            state.obstacles.splice(i, 1);
+        }
     }
-}
 
-updateHUD();
+    if (state.megaWall) {
+        state.megaWall.y += 160 * dt;
+        if (state.megaWall.y >= state.shipY - 58 && !state.megaWall.hit) {
+            state.megaWall.hit = true;
+            state.shake = 24;
+            sfxCrash();
+            spawnBurst(state.shipX, state.shipY - 50, '#ffffff', 30);
+            state.phase = 'SINKING';
+            state.sinkTimer = 0;
+            ui.ctrlAct1.classList.add('hidden');
+            ui.stageTag.textContent = 'CQD · SOS · 41°43′N';
+            ui.timer.textContent = '1912';
+        }
+    }
+
+    updateHUD();
 }
 
 function spawnBurst(x, y, color, count) {
@@ -1905,7 +1901,6 @@ function drawTierEmblem(cx, x, y, tierId) {
     cx.translate(x, y);
 
     if (tierId === 'FIRST') {
-        // 頭等艙皇家皇冠徽章
         cx.fillStyle = '#fbbf24';
         cx.fillRect(-28, 6, 56, 12);
         cx.fillRect(-28, -12, 10, 18);
@@ -1916,7 +1911,6 @@ function drawTierEmblem(cx, x, y, tierId) {
         cx.fillRect(-2, -22, 4, 4);
         cx.fillRect(21, -16, 4, 4);
     } else if (tierId === 'SECOND') {
-        // 二等艙海軍雙星錨章
         cx.fillStyle = '#38bdf8';
         cx.fillRect(-4, -20, 8, 36);
         cx.fillRect(-18, -8, 36, 6);
@@ -1925,7 +1919,6 @@ function drawTierEmblem(cx, x, y, tierId) {
         cx.fillRect(-24, -18, 6, 6);
         cx.fillRect(18, -18, 6, 6);
     } else if (tierId === 'THIRD') {
-        // 三等艙青銅舵輪徽章
         cx.strokeStyle = '#d97706';
         cx.lineWidth = 4;
         cx.strokeRect(-16, -16, 32, 32);
@@ -1933,7 +1926,6 @@ function drawTierEmblem(cx, x, y, tierId) {
         cx.fillRect(-4, -22, 8, 44);
         cx.fillRect(-22, -4, 44, 8);
     } else {
-        // 冒險者通行證：像素探索羅盤徽章
         cx.fillStyle = '#d97706';
         cx.fillRect(-20, -20, 40, 40);
         cx.fillStyle = '#0f172a';
@@ -1954,7 +1946,6 @@ function generateTitanicBoardingTicket(dRank, sRank, tier = getTicketTier(0, fal
     const cx = c.getContext('2d');
     const stubX = 810;
 
-    // 1. 依票種切換外框與票面紙質底色
     cx.fillStyle = tier.bgOuter;
     cx.fillRect(0, 0, c.width, c.height);
 
@@ -1968,7 +1959,6 @@ function generateTitanicBoardingTicket(dRank, sRank, tier = getTicketTier(0, fal
     cx.lineWidth = 2;
     cx.strokeRect(46, 46, c.width - 92, c.height - 92);
 
-    // 撕票齒孔線
     cx.fillStyle = tier.bgOuter;
     for (let py = 24; py <= c.height - 24; py += 26) {
         cx.beginPath();
@@ -1984,7 +1974,6 @@ function generateTitanicBoardingTicket(dRank, sRank, tier = getTicketTier(0, fal
     cx.stroke();
     cx.setLineDash([]);
 
-    // 2. 頂部等級橫幅
     cx.fillStyle = tier.headerBg;
     cx.fillRect(58, 58, stubX - 72, 64);
 
@@ -1998,7 +1987,6 @@ function generateTitanicBoardingTicket(dRank, sRank, tier = getTicketTier(0, fal
     cx.font = 'bold 19px DotGothic16, monospace';
     cx.fillText(tier.serialNo, stubX - 24, 98);
 
-    // 3. 主標題與航線
     cx.textAlign = 'left';
     cx.fillStyle = '#1c1917';
     cx.font = 'bold 48px DotGothic16, monospace';
@@ -2014,7 +2002,6 @@ function generateTitanicBoardingTicket(dRank, sRank, tier = getTicketTier(0, fal
         216
     );
 
-    // 4. 乘客署名框
     cx.fillStyle = tier.fieldBg;
     cx.strokeStyle = tier.borderSub;
     cx.lineWidth = 2;
@@ -2033,7 +2020,6 @@ function generateTitanicBoardingTicket(dRank, sRank, tier = getTicketTier(0, fal
     cx.font = 'bold 38px DotGothic16, monospace';
     cx.fillText(state.playerName, 92, 316);
 
-    // 5. 右側艦船與等級徽章視窗
     cx.fillStyle = '#0b192c';
     cx.fillRect(574, 240, 214, 152);
     cx.strokeStyle = tier.borderMain;
@@ -2066,7 +2052,6 @@ function generateTitanicBoardingTicket(dRank, sRank, tier = getTicketTier(0, fal
     drawTicketField(76, 426, 345, `第一幕駕駛評分 · ${dRank}`, `${state.driverScore} PTS`);
     drawTicketField(433, 426, 355, `第二幕打撈評分 · ${sRank}`, `${state.salvageScore} PTS`);
 
-    // 6. 右側票根區
     const stubCenter = 950;
     cx.textAlign = 'center';
     cx.fillStyle = tier.accentText;
