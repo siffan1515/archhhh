@@ -257,7 +257,6 @@ function initLobbyNpcs() {
 }
 
 function syncLobbyPhantomsFromLeaderboard() {
-    // 保留前 3 位固定角色，將排行榜前 2 名玩家變成在大廳走動的冒險者幻影
     const base = state.lobbyNpcs.slice(0, 3);
     const topPlayers = cachedLeaderboard.slice(0, 2);
     topPlayers.forEach((p, idx) => {
@@ -634,7 +633,6 @@ function updateLobby(dt) {
     let vx = 0;
     let vy = 0;
 
-    // 鍵盤控制（若正在輸入名字則不移動）
     if (ui.overlayNameModal.classList.contains('hidden')) {
         if (state.keysPressed['w'] || state.keysPressed['arrowup']) vy -= 1;
         if (state.keysPressed['s'] || state.keysPressed['arrowdown']) vy += 1;
@@ -673,13 +671,11 @@ function updateLobby(dt) {
         }
     }
 
-    // 限制活動邊界
     const minY = isGuild ? 195 : 235;
     const maxY = 535;
     av.x = Math.max(36, Math.min(canvas.width - 36, av.x));
     av.y = Math.max(minY, Math.min(maxY, av.y));
 
-    // 更新公會 NPC 閒逛
     if (isGuild) {
         state.lobbyNpcs.forEach(npc => {
             npc.timer -= dt;
@@ -703,7 +699,6 @@ function updateLobby(dt) {
         });
     }
 
-    // 若已登船啟航，船身緩緩駛離港口並放煙火
     if (!isGuild && state.boardedShip) {
         state.shipDepartOffset += 22 * dt;
         if (Math.random() < 0.14) {
@@ -717,7 +712,6 @@ function updateLobby(dt) {
         }
     }
 
-    // 偵測玩家是否靠近任何互動設施
     const stations = isGuild ? GUILD_STATIONS : DOCK_STATIONS;
     let found = null;
     for (const st of stations) {
@@ -778,7 +772,6 @@ function triggerStationAction(stationId) {
     }
 }
 
-// 改名彈窗按鈕
 document.getElementById('btn-save-lobby-name').addEventListener('click', () => {
     const val = document.getElementById('lobby-name-input').value.trim();
     state.playerName = val || 'Jack Dawson';
@@ -808,43 +801,35 @@ function drawMiniExplorer(x, y, name, outfitColor = '#f59e0b', hairColor = '#451
     const py = Math.round(y - bob);
 
     ctx.save();
-    // 腳底陰影
     ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
     ctx.fillRect(px - 10, Math.round(y) + 10, 20, 5);
 
-    // 雙腳
     const legShift = Math.sin(stepFrame) * 3;
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(px - 7, py + 4 + legShift, 5, 7);
     ctx.fillRect(px + 2, py + 4 - legShift, 5, 7);
 
-    // 身體外套
     ctx.fillStyle = outfitColor;
     ctx.fillRect(px - 9, py - 8, 18, 13);
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(px - 3, py - 7, 6, 6);
 
-    // 頭部
     ctx.fillStyle = '#fed7aa';
     ctx.fillRect(px - 7, py - 20, 14, 12);
 
-    // 頭髮 / 船長帽
     ctx.fillStyle = hairColor;
     ctx.fillRect(px - 8, py - 23, 16, 5);
 
-    // 眼睛
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(px - 4, py - 15, 2, 2);
     ctx.fillRect(px + 2, py - 15, 2, 2);
 
-    // 玩家金色小箭頭標記
     if (isPlayer) {
         ctx.fillStyle = '#fde047';
         ctx.fillRect(px - 2, py - 42, 4, 4);
         ctx.fillRect(px - 4, py - 44, 8, 2);
     }
 
-    // 頭頂名牌
     ctx.font = 'bold 11px DotGothic16, monospace';
     ctx.textAlign = 'center';
     const textW = ctx.measureText(name).width + 8;
@@ -857,7 +842,6 @@ function drawMiniExplorer(x, y, name, outfitColor = '#f59e0b', hairColor = '#451
 }
 
 function drawGuildLobby() {
-    // 1. 暖木色冒險者公會地板
     ctx.fillStyle = '#1e1b18';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -868,20 +852,17 @@ function drawGuildLobby() {
         ctx.fillRect(16, fy, canvas.width - 32, 2);
     }
 
-    // 中央紅金地毯通往報名櫃檯
     ctx.fillStyle = '#7f1d1d';
     ctx.fillRect(172, 165, 76, 390);
     ctx.strokeStyle = '#f59e0b';
     ctx.lineWidth = 2;
     ctx.strokeRect(174, 165, 72, 390);
 
-    // 2. 北牆與公會旗幟
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, canvas.width, 155);
     ctx.fillStyle = '#451a03';
     ctx.fillRect(0, 125, canvas.width, 30);
 
-    // 牆面壁燈
     [65, 355].forEach(lx => {
         ctx.fillStyle = '#f59e0b';
         ctx.fillRect(lx - 6, 65, 12, 16);
@@ -891,7 +872,6 @@ function drawGuildLobby() {
         ctx.fill();
     });
 
-    // 公會牌匾
     ctx.fillStyle = '#78350f';
     ctx.fillRect(110, 44, 200, 34);
     ctx.strokeStyle = '#fbbf24';
@@ -902,7 +882,6 @@ function drawGuildLobby() {
     ctx.textAlign = 'center';
     ctx.fillText('★ WHITE STAR GUILD ★', 210, 66);
 
-    // 3. 設施 A：上方【遠征報名櫃檯】
     ctx.fillStyle = '#78350f';
     ctx.fillRect(140, 138, 140, 34);
     ctx.strokeStyle = '#fbbf24';
@@ -912,10 +891,8 @@ function drawGuildLobby() {
     ctx.font = 'bold 13px DotGothic16, monospace';
     ctx.fillText('🧭 遠征報名櫃檯', 210, 160);
 
-    // 櫃檯接待員
     drawMiniExplorer(210, 130, '櫃檯領航員', '#0284c7', '#1e293b', 0, false);
 
-    // 4. 設施 B：左側【冒險者名冊桌】
     ctx.fillStyle = '#451a03';
     ctx.fillRect(42, 280, 76, 48);
     ctx.strokeStyle = '#f59e0b';
@@ -926,7 +903,6 @@ function drawGuildLobby() {
     ctx.font = 'bold 11.5px DotGothic16, monospace';
     ctx.fillText('📝 改名登記', 80, 342);
 
-    // 5. 設施 C：右側【榮譽英雄榜】
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(302, 275, 76, 54);
     ctx.strokeStyle = '#38bdf8';
@@ -939,7 +915,6 @@ function drawGuildLobby() {
     ctx.fillStyle = '#38bdf8';
     ctx.fillText('🏆 英雄排行榜', 340, 342);
 
-    // 6. 繪製大廳 NPC 與排行榜玩家幻影（按 Y 軸排序）
     const actors = [
         ...state.lobbyNpcs.map(n => ({ ...n, isPlayer: false })),
         {
@@ -957,7 +932,6 @@ function drawGuildLobby() {
         drawMiniExplorer(a.x, a.y, a.name, a.color, a.hair, a.stepFrame || 0, a.isPlayer);
     });
 
-    // 點擊目的地光圈提示
     if (state.avatar.targetX !== null) {
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 2;
@@ -966,7 +940,6 @@ function drawGuildLobby() {
 }
 
 function drawDockLobby() {
-    // 1. 夜空與大西洋港灣水面
     ctx.fillStyle = '#040d1a';
     ctx.fillRect(0, 0, canvas.width, 195);
 
@@ -978,7 +951,6 @@ function drawDockLobby() {
     ctx.fillStyle = '#082f49';
     ctx.fillRect(0, 125, canvas.width, 80);
 
-    // 停泊在港灣的巨大側影鐵達尼號（啟航後會緩緩向右移動）
     const shipX = 210 + state.shipDepartOffset;
     ctx.save();
     ctx.translate(Math.round(shipX), 132);
@@ -1001,20 +973,17 @@ function drawDockLobby() {
     }
     ctx.restore();
 
-    // 2. 南安普敦石磚碼頭廣場
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(0, 200, canvas.width, canvas.height - 200);
     ctx.fillStyle = '#475569';
     ctx.fillRect(0, 200, canvas.width, 10);
 
-    // 棧橋登船紅地毯
     ctx.fillStyle = '#881337';
     ctx.fillRect(172, 200, 76, 355);
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 2;
     ctx.strokeRect(174, 200, 72, 355);
 
-    // 3. 設施 A：【棧橋檢票口】
     ctx.fillStyle = '#78350f';
     ctx.fillRect(150, 205, 120, 24);
     ctx.strokeStyle = '#fde047';
@@ -1025,7 +994,6 @@ function drawDockLobby() {
     ctx.fillText('🚢 頭等艙棧橋檢票口', 210, 221);
     drawMiniExplorer(252, 228, '白星檢票員', '#1e3a8a', '#f8fafc', 0, false);
 
-    // 4. 設施 B：左側【返回冒險者公會馬車】
     ctx.fillStyle = '#451a03';
     ctx.fillRect(42, 345, 76, 44);
     ctx.strokeStyle = '#f59e0b';
@@ -1033,7 +1001,6 @@ function drawDockLobby() {
     ctx.fillStyle = '#fde047';
     ctx.fillText('🐎 返回公會大廳', 80, 405);
 
-    // 5. 設施 C：右側【船票留影紀念牌】
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(302, 345, 76, 44);
     ctx.strokeStyle = '#38bdf8';
@@ -1041,7 +1008,6 @@ function drawDockLobby() {
     ctx.fillStyle = '#38bdf8';
     ctx.fillText('🎫 檢視我的船票', 340, 405);
 
-    // 6. 若未登船，繪製玩家小人在碼頭廣場走動
     if (!state.boardedShip) {
         drawMiniExplorer(
             state.avatar.x,
@@ -2076,7 +2042,7 @@ function drawParticles() {
 }
 
 // ==========================================
-// 11. 主迴圈與事件綁定
+// 11. 主迴圈與事件綁定（完整支援電腦滑鼠與手機觸控滑動）
 // ==========================================
 let lastTime = performance.now();
 
@@ -2149,25 +2115,20 @@ document.getElementById('btn-download').addEventListener('click', () => {
     a.click();
 });
 
+// 強制停用畫布預設瀏覽器捲動/縮放手勢，確保手機觸控滑動不被中斷
+canvas.style.touchAction = 'none';
+canvas.style.webkitUserSelect = 'none';
+canvas.style.userSelect = 'none';
+
 function getCanvasPos(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     return {
-        x: ((clientX - rect.left) / rect.width) * canvas.width,
-        y: ((clientY - rect.top) / rect.height) * canvas.height
+        x: Math.max(0, Math.min(canvas.width, ((clientX - rect.left) / rect.width) * canvas.width)),
+        y: Math.max(0, Math.min(canvas.height, ((clientY - rect.top) / rect.height) * canvas.height))
     };
 }
 
-canvas.addEventListener('pointermove', e => {
-    if (state.phase === 'ACT2') {
-        const p = getCanvasPos(e.clientX, e.clientY);
-        state.spotX = p.x;
-        state.spotY = p.y;
-    }
-});
-
-canvas.addEventListener('pointerdown', e => {
-    const p = getCanvasPos(e.clientX, e.clientY);
-
+function handleCanvasTapOrPress(p) {
     if (state.phase === 'LOBBY_GUILD' || state.phase === 'LOBBY_DOCK') {
         if (state.phase === 'LOBBY_DOCK' && state.boardedShip) return;
 
@@ -2201,7 +2162,50 @@ canvas.addEventListener('pointerdown', e => {
         state.spotY = p.y;
         tryGrabAt(p.x, p.y);
     }
+}
+
+// 電腦滑鼠移動（第二幕移動探照燈）
+canvas.addEventListener('mousemove', e => {
+    if (state.phase === 'ACT2') {
+        const p = getCanvasPos(e.clientX, e.clientY);
+        state.spotX = p.x;
+        state.spotY = p.y;
+    }
 });
+
+// 電腦滑鼠點擊
+canvas.addEventListener('mousedown', e => {
+    const p = getCanvasPos(e.clientX, e.clientY);
+    handleCanvasTapOrPress(p);
+});
+
+// 手機觸控按下（阻止預設行為並立即回應點擊/移動探照燈）
+canvas.addEventListener('touchstart', e => {
+    if (e.cancelable) e.preventDefault();
+    if (!e.touches || e.touches.length === 0) return;
+    const t = e.touches[0];
+    const p = getCanvasPos(t.clientX, t.clientY);
+    handleCanvasTapOrPress(p);
+}, { passive: false });
+
+// 手機手指滑動（第二幕即時追蹤指尖移動探照燈，大廳也可拖曳引導小人）
+canvas.addEventListener('touchmove', e => {
+    if (e.cancelable) e.preventDefault();
+    if (!e.touches || e.touches.length === 0) return;
+    const t = e.touches[0];
+    const p = getCanvasPos(t.clientX, t.clientY);
+
+    if (state.phase === 'ACT2') {
+        state.spotX = p.x;
+        state.spotY = p.y;
+    } else if (state.phase === 'LOBBY_GUILD' || state.phase === 'LOBBY_DOCK') {
+        if (!(state.phase === 'LOBBY_DOCK' && state.boardedShip)) {
+            state.avatar.targetX = p.x;
+            state.avatar.targetY = p.y;
+            state.avatar.pendingAction = null;
+        }
+    }
+}, { passive: false });
 
 window.addEventListener('keydown', e => {
     const k = e.key.toLowerCase();

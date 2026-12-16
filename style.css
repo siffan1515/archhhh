@@ -141,6 +141,12 @@ body {
     height: 100%;
     display: block;
     image-rendering: pixelated;
+    display: block;
+    touch-action: none;
+    /* 關鍵：停用瀏覽器預設雙指縮放與單指捲動 */
+    -webkit-user-select: none;
+    /* 防止長按反白選取 */
+    user-select: none;
 }
 
 .scanlines {
