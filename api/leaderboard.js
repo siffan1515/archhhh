@@ -79,7 +79,9 @@ export default async function handler(req, res) {
 
             return res.status(200).json({ ok: true });
         } catch (err) {
-            console.error('Firestore POST error:', err);
+            const dScore = Math.min(15000, Math.max(0, Math.round(Number(driverScore) || 0)));
+            const sScore = Math.min(10000, Math.max(0, Math.round(Number(salvageScore) || 0)));
+            const total = dScore + sScore;
             return res.status(500).json({ ok: false, error: '成績寫入失敗' });
         }
     }
