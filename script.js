@@ -1215,7 +1215,7 @@ function updateAct1(dt) {
     if (state.hitCooldown > 0) state.hitCooldown -= dt;
 
     const elapsed = 60 - state.act1Time;
-    const baseSpeed = 365 + elapsed * 3.8;
+    const baseSpeed = 320 + elapsed * 2.9;
 
     if (state.boostTimer > 0) {
         state.boostTimer -= dt;
@@ -1713,10 +1713,6 @@ function drawPixelTitanic(targetCtx, x, y, tiltRad = 0, boosting = false, scale 
         targetCtx.fillStyle = 'rgba(249, 115, 22, 0.38)';
         targetCtx.fillRect(-30, -56, 60, 116);
     }
-
-    targetCtx.fillStyle = 'rgba(224, 242, 254, 0.3)';
-    targetCtx.fillRect(-14, 48, 28, 24);
-    targetCtx.fillRect(-20, 72, 40, 18);
 
     targetCtx.fillStyle = '#0f172a';
     targetCtx.fillRect(-18, -28, 36, 76);
